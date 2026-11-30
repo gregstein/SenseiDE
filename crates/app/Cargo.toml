@@ -1,0 +1,28 @@
+[package]
+name = "senseide-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SenseiDE: a performance tool for Age of Empires II: Definitive Edition."
+
+[[bin]]
+name = "senseide"
+path = "src/main.rs"
+
+[dependencies]
+sensei-core.workspace = true
+anyhow.workspace = true
+# Default features off: GPUI's "windows-manifest" would embed its own manifest and clash
+# with ours (app.manifest: asInvoker + PerMonitorV2), which build.rs embeds instead.
+gpui = { version = "0.2.2", default-features = false }
+unicode-segmentation = "1"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_System_Threading",
+] }
+
+[build-dependencies]
+winresource = "0.1"

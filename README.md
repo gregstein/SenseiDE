@@ -7,35 +7,40 @@
 [![GitHub stars](https://img.shields.io/github/stars/gregstein/SenseiDE.svg)](https://github.com/gregstein/SenseiDE/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/gregstein/SenseiDE.svg)](https://github.com/gregstein/SenseiDE/network)
 
-**Unleash The Ultimate Performance from Age of Empires 2 Definitive with the help of SenSei DE.**
-<img src="https://user-images.githubusercontent.com/16618729/127754601-e1411a91-f7bc-433c-ab93-d13f73a0ed7c.jpg" width="450" >
+**Unleash the performance of Age of Empires II: Definitive Edition.** SenseiDE 3 is a full rewrite in Rust + GPUI: a small native app (~7 MB, no .NET, no admin needed) that applies measured, reversible tweaks, all of them safe for online play.
 
+<img src="docs/screenshot.png" width="720">
 
-Things you can do with Sensei DE
+## What it does
 
-- Disable/enable 50 hidden game effects and animations.
-- Shrink game resolution to any value from 10 to 100 (AoE2DE only allows 75%, 50%, 33%).
-- Disable Intro Videos
-- Optimize SplashScreen
-- Access to High Performance Graphics Profile
-- Install Your Mods as Offline And delete the online ones.
-- Manage Your Mods (Install Offline, Export, Delete).
-- Disable Menu Effects.
-- Add AoE2 DE to Windows Defender Exclusion List
-- Game Power Settings.
-- Optimal Windows Compatibility Settings
-- Manage Hotkeys (Install, Set default profile)
-- Add Custom Game Path (Steam is not required to use Sensei DE)
-- Manually Change Steam ID (Is responsible for mods managements and personal hotkeys/profile changes)
+- **Boost:** one-click low-end preset, plus individual tweaks:
+  - frame rate cap (the real `FrameLimit`, measured at 60% less CPU than uncapped)
+  - render scale 30–100%
+  - UHD sprites off (about −2 GB RAM)
+  - anti-aliasing, particles, 3D water, beach waves and post-processing off
+  - high-performance GPU, fullscreen optimizations off, high-DPI override
+  - Game DVR off and Game Mode on
+  - High-performance power plan and priority while you play
+- **Effects:** hide individual particle effects (fire, smoke, dust and more). Originals are backed up per game build.
+- **Launch:** Play button with the launch switches that still work in current builds (`SKIPINTRO`), and an optional write to Steam's launch options.
+- **Mods:** search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
+- **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.
+- **Patches:** a separate, undoable section for file patches, which remove themselves when a game update changes their files. None is offered for the current build; [here's why](docs/PERFORMANCE.md).
+- **Undo history:** every change is journaled first. Undo any single change, or everything at once.
 
-## Live Demos (Youtube)
-Method 1 (Demo)
+Nothing touches the game program or its `.dat`, so SenseiDE never causes version differences or desyncs. The measurements behind each tweak are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-[![Improve Age of Empires 2 Definitive Edition Performance & Responsiveness](https://img.youtube.com/vi/WJIC8_myxi4/0.jpg)](https://www.youtube.com/watch?v=WJIC8_myxi4)
+## Build
 
-Method 2 (Demo)
+Requires Rust (stable, MSVC toolchain) on Windows 10/11.
 
-[![Improved AoE2 DE Performance by +218 Benchmark Points ✔️2021](https://img.youtube.com/vi/2jIdFZiW1YY/0.jpg)](https://www.youtube.com/watch?v=2jIdFZiW1YY)
+```powershell
+cargo build --release -p senseide-app
+.\target\release\senseide.exe            # live
+.\target\release\senseide.exe --demo     # mock data, changes nothing
+```
+
+`crates/core` is the engine (detection, journal, tweaks, profile files, mods, patches, watcher) with unit tests (`cargo test -p sensei-core`). `crates/app` is the GPUI UI. The original C# app (v2.1) is kept in `legacy/`.
 
 ## Support
 

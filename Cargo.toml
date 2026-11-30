@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/app"]
+
+[workspace.package]
+version = "3.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/gregstein/SenseiDE"
+
+[workspace.dependencies]
+sensei-core = { path = "crates/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# GPUI 0.2.2 with one change: the Windows vsync thread skips minimized windows and
+# throttles unfocused ones, so SenseiDE costs ~0% CPU while the game is running.
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }

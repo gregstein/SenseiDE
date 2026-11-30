@@ -1,5 +1,7 @@
-
-DE Sensei/bin/Debug/*
-DE Sensei/bin/Release/*
-DE Sensei/obj/*
-DE Sensei/packages/System.IO.Compression.4.3.0/*
+/target/
+**/*.rs.bk
+legacy/DE Sensei/bin/
+legacy/DE Sensei/obj/
+legacy/DE Sensei/packages/
+/dist/
+/target-*/
