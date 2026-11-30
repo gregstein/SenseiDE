@@ -5,7 +5,6 @@
 //! with mock data so the UI can be worked on before the engine lands. Each type says which
 //! sensei-core module is expected to feed it.
 
-use crate::theme::Mode;
 use sensei_core::{Category, Safety, TweakInfo, TweakState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +76,8 @@ pub struct GameStatus {
     /// None = not found (the strip offers "Choose folder").
     pub dir: Option<String>,
     pub build: Option<String>,
+    /// "Steam", "Xbox / Microsoft Store" or "Linked folder".
+    pub source: Option<String>,
     pub running: bool,
 }
 
@@ -311,6 +312,8 @@ pub struct HistoryRow {
 pub struct SettingsModel {
     pub manual_dir: Option<String>,
     pub data_dir: String,
+    /// Installs core can see: (source label, folder).
+    pub candidates: Vec<(String, String)>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -327,7 +330,6 @@ pub struct SectionNotes {
 
 pub struct Model {
     pub demo: bool,
-    pub theme: Mode,
     pub notes: SectionNotes,
     /// Watcher summary while the game runs ("High priority · Performance plan").
     pub session: Option<String>,
@@ -350,7 +352,6 @@ impl Model {
     pub fn empty() -> Self {
         Self {
             demo: false,
-            theme: Mode::Dark,
             notes: SectionNotes::default(),
             session: None,
             game: GameStatus::default(),
@@ -568,12 +569,12 @@ impl Model {
         ];
         Self {
             demo: true,
-            theme: Mode::Dark,
             notes: SectionNotes::default(),
             session: None,
             game: GameStatus {
                 dir: Some("C:\\Program Files (x86)\\Steam\\steamapps\\common\\AoE2DE".into()),
                 build: Some("101.103.57257.0".into()),
+                source: Some("Steam".into()),
                 running: false,
             },
             tweaks,
@@ -586,7 +587,11 @@ impl Model {
             patches,
             bench,
             history,
-            settings: SettingsModel { manual_dir: None, data_dir: "%APPDATA%\\SenseiDE".into() },
+            settings: SettingsModel {
+                manual_dir: None,
+                data_dir: "%APPDATA%\\SenseiDE".into(),
+                candidates: vec![("Steam".into(), "C:\\Program Files (x86)\\Steam\\steamapps\\common\\AoE2DE".into())],
+            },
         }
     }
 }

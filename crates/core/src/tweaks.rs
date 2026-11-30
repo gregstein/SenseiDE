@@ -601,7 +601,7 @@ mod tests {
     use crate::reg::tests::TestKey;
 
     fn game(dir: &Path) -> GameInstall {
-        GameInstall { dir: dir.to_path_buf(), profile_dir: None, steam_id: None, build: "1.0".into(), steam_dir: None }
+        GameInstall { dir: dir.to_path_buf(), profile_dir: None, steam_id: None, build: "1.0".into(), steam_dir: None, source: crate::game::Source::Manual }
     }
 
     fn test_info(id: TweakId) -> TweakInfo {

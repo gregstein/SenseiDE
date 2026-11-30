@@ -6,12 +6,11 @@ use crate::model::{TweakRow, BOOST_GROUPS};
 use crate::theme::{Theme, RADIUS, T_BODY, T_TITLE};
 use crate::ui::{self, Btn, Kind, Row, Slider, Tone};
 use crate::ui::tooltip::tip;
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 use sensei_core::TweakState;
 
 /// Width of the control column (slider + readout), shared by every row for alignment.
 const CONTROL_W: f32 = 204.;
-const META_W: f32 = 100.;
 
 /// Slider readout. TweakInfo has no unit field, so units are known by id here.
 fn readout(id: &str, v: i64) -> String {
@@ -55,7 +54,7 @@ impl SenseiApp {
                         .items_center()
                         .justify_center()
                         .rounded(px(RADIUS))
-                        .bg(t.accent_soft)
+                        .bg(gpui::black().opacity(0.4)).border_1().border_color(t.border)
                         .child(icon("gauge", 22., t.accent)),
                 )
                 .child(
@@ -71,7 +70,7 @@ impl SenseiApp {
                                 .flex_row()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(div().text_size(px(T_TITLE)).font_weight(FontWeight::SEMIBOLD).child("Low-end preset"))
+                                .child(div().text_size(px(T_TITLE)).font_family(t.title_font).child("Low-end preset"))
                                 .child(ui::pill(format!("{preset_done} of {preset_total} applied"), if preset_done == preset_total && preset_total > 0 { Tone::Good } else { Tone::Neutral }, t)),
                         )
                         .child(div().text_size(px(T_BODY)).text_color(t.muted).child(
@@ -98,7 +97,12 @@ impl SenseiApp {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(ui::page_header("Boost", "Lighter settings for smoother games. Every change is saved first and can be undone on its own.", None, t))
+            .child(ui::page_header(
+                "Boost",
+                "Lighter settings for smoother games. Every tweak here is safe for online play, and each one can be undone on its own.",
+                None,
+                t,
+            ))
             .child(preset);
 
         if self.model.game.running {
@@ -156,18 +160,21 @@ impl SenseiApp {
         let mut r = Row::new(row.info.title)
             .icon(row.info.icon, t)
             .first(first)
-            .title_extra(ui::pill(format!("{} impact", row.info.impact), Tone::Neutral, t))
+            .impact(row.info.impact, t)
             .summary(row.info.summary)
-            .meta(META_W, vec![ui::safety_tag(SharedString::from(format!("safety-{id}")), row.online_safe(), t).into_any_element()])
             .control(CONTROL_W, control)
             .trailing(undo)
             .dim(row.unavailable().is_some());
         let mut row_note = None;
+        // Tags only for the exceptions: everything else on this page is online-safe.
+        if !row.online_safe() {
+            r = r.title_extra(ui::safety_tag(SharedString::from(format!("safety-{id}")), false, t));
+        }
         if row.info.needs_admin {
             r = r.title_extra(
                 div()
                     .id(SharedString::from(format!("admin-{id}")))
-                    .child(icon("shield", 14., t.muted))
+                    .child(crate::skin::lock(t, 15.))
                     .tooltip(tip("Needs administrator rights. Windows asks when you turn it on.")),
             );
         }

@@ -5,7 +5,7 @@ use crate::app::SenseiApp;
 use crate::model::format_size;
 use crate::theme::{Theme, T_SMALL};
 use crate::ui::{self, Btn, Kind, Row, Tone};
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 
 impl SenseiApp {
     fn hide_selected_effects(&mut self, cx: &mut Context<Self>) {
@@ -77,7 +77,7 @@ impl SenseiApp {
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_family(t.title_font)
             .text_color(t.muted)
             .child(div().w(px(16.)))
             .child(div().flex_1().child("Effect"))

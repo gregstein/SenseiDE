@@ -23,7 +23,28 @@ pub struct GameInstall {
     pub build: String,
     /// Steam install folder, for localconfig.vdf (launch options) and starting the game.
     pub steam_dir: Option<PathBuf>,
+    /// Where this copy came from. Decides how Play starts it.
+    pub source: Source,
 }
+
+/// Which store the install belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Steam,
+    /// Xbox app / Microsoft Store (PC Game Pass) install.
+    Xbox,
+    /// A folder the user linked by hand.
+    Manual,
+}
+
+impl Source {
+    pub fn label(self) -> &'static str {
+        match self { Source::Steam => "Steam", Source::Xbox => "Xbox / Microsoft Store", Source::Manual => "Linked folder" }
+    }
+}
+
+/// Package family of AoE2:DE on the Microsoft Store / Xbox app.
+pub const STORE_FAMILY: &str = "Microsoft.MSPhoenix_8wekyb3d8bbwe";
 
 impl GameInstall {
     pub fn exe(&self) -> PathBuf { self.dir.join(EXE) }
@@ -31,17 +52,14 @@ impl GameInstall {
     /// Auto-detect. `manual` (from settings) wins when it contains the exe.
     pub fn detect(manual: Option<&std::path::Path>) -> anyhow::Result<GameInstall> {
         let steam = steam_dir();
-        let dir = match manual.filter(|m| m.join(EXE).is_file()) {
-            Some(m) => m.to_path_buf(),
-            None => {
-                let Some(steam) = steam.as_deref() else {
-                    bail!("Steam was not found. Choose the game folder (the one with {EXE}) by hand.")
-                };
-                match find_install(&library_folders(steam)) {
-                    Some(d) => d,
-                    None => bail!("Age of Empires II: DE was not found in any Steam library. Choose the game folder by hand."),
-                }
-            }
+        let (dir, source) = if let Some(m) = manual.filter(|m| m.join(EXE).is_file()) {
+            (m.to_path_buf(), Source::Manual)
+        } else if let Some(d) = steam.as_deref().and_then(|s| find_install(&library_folders(s))) {
+            (d, Source::Steam)
+        } else if let Some(d) = xbox_installs().into_iter().next() {
+            (d, Source::Xbox)
+        } else {
+            bail!("Age of Empires II: DE was not found in Steam or the Xbox app. Link the game folder (the one with {EXE}) by hand.")
         };
         let (profile_dir, steam_id) = match profile_root().and_then(|r| find_profile(&r)) {
             Some((p, id)) => (Some(p), Some(id)),
@@ -49,7 +67,23 @@ impl GameInstall {
         };
         let dir = util::canonical(&dir);
         let build = file_version(&dir.join(EXE)).unwrap_or_else(|| "unknown".into());
-        Ok(GameInstall { dir, profile_dir, steam_id, build, steam_dir: steam.map(|s| util::canonical(&s)) })
+        // A linked folder inside a Steam library still launches through Steam.
+        let source = match source {
+            Source::Manual if dir.to_string_lossy().to_ascii_lowercase().contains(r"steamapps\common") => Source::Steam,
+            Source::Manual if dir.to_string_lossy().to_ascii_lowercase().contains("xboxgames") => Source::Xbox,
+            s => s,
+        };
+        Ok(GameInstall { dir, profile_dir, steam_id, build, steam_dir: steam.map(|s| util::canonical(&s)), source })
+    }
+
+    /// Every install found on this PC, for the "choose install" list.
+    pub fn candidates() -> Vec<(Source, PathBuf)> {
+        let mut out = Vec::new();
+        if let Some(d) = steam_dir().and_then(|s| find_install(&library_folders(&s))) {
+            out.push((Source::Steam, d));
+        }
+        out.extend(xbox_installs().into_iter().map(|d| (Source::Xbox, d)));
+        out
     }
 
     /// True while AoE2DE_s.exe is running (file tweaks are blocked then).
@@ -285,6 +319,15 @@ fn resolve_links(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gaming_root_file() {
+        let mut b = b"RGBX\x01\x00\x00\x00".to_vec();
+        for u in r"\XboxGames".encode_utf16() { b.extend_from_slice(&u.to_le_bytes()); }
+        b.extend_from_slice(&[0, 0]);
+        assert_eq!(parse_gaming_root(&b).as_deref(), Some("XboxGames"));
+        assert_eq!(parse_gaming_root(b"nope"), None);
+    }
+
     use super::*;
 
     #[test]
@@ -340,7 +383,7 @@ mod tests {
 
     #[test]
     fn account_id_from_steamid() {
-        let g = GameInstall { dir: PathBuf::new(), profile_dir: None, steam_id: Some("76561198286982586".into()), build: String::new(), steam_dir: None };
+        let g = GameInstall { dir: PathBuf::new(), profile_dir: None, steam_id: Some("76561198286982586".into()), build: String::new(), steam_dir: None, source: crate::game::Source::Manual };
         assert_eq!(g.account_id(), Some(326716858));
     }
 
@@ -350,4 +393,55 @@ mod tests {
         let v = file_version(Path::new(r"C:\Windows\System32\kernel32.dll")).unwrap();
         assert_eq!(v.split('.').count(), 4);
     }
+}
+
+/// Xbox app / Microsoft Store installs of AoE2:DE (folders that contain the exe).
+///
+/// Looked up three ways: the package's `PackageRootFolder` in the AppModel repository, the
+/// `.GamingRoot` file the Xbox app writes at the root of each drive it installs to (it names the
+/// library folder, `XboxGames` by default), and the older `ModifiableWindowsApps` location.
+pub fn xbox_installs() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let repo = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+    for name in reg::subkeys(Hive::CurrentUser, repo).unwrap_or_default() {
+        if name.starts_with("Microsoft.MSPhoenix_") {
+            if let Ok(Some(p)) = reg::read_string(Hive::CurrentUser, &format!(r"{repo}\{name}"), "PackageRootFolder") {
+                roots.push(PathBuf::from(p));
+            }
+        }
+    }
+    for letter in b'A'..=b'Z' {
+        let drive = PathBuf::from(format!("{}:\\", letter as char));
+        let lib = std::fs::read(drive.join(".GamingRoot")).ok().and_then(|b| parse_gaming_root(&b)).unwrap_or_else(|| "XboxGames".into());
+        for base in [drive.join(&lib), drive.join(r"Program Files\ModifiableWindowsApps")] {
+            let Ok(rd) = std::fs::read_dir(&base) else { continue };
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                if n.contains("age of empires ii") || n.contains("age of empires 2") {
+                    roots.push(e.path());
+                }
+            }
+        }
+    }
+    let mut out: Vec<PathBuf> = Vec::new();
+    for r in roots {
+        for d in [r.join("Content"), r.clone()] {
+            if d.join(EXE).is_file() && !out.iter().any(|o| o == &d) {
+                out.push(d);
+            }
+        }
+    }
+    out
+}
+
+/// `.GamingRoot`: "RGBX", a u32 count, then UTF-16 NUL-terminated folder names relative to the
+/// drive root. Returns the first name.
+pub fn parse_gaming_root(b: &[u8]) -> Option<String> {
+    if b.len() < 10 || &b[..4] != b"RGBX" {
+        return None;
+    }
+    let units: Vec<u16> = b[8..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let s = String::from_utf16(&units).ok()?;
+    let s = s.trim_start_matches(['\\', '/']).to_string();
+    (!s.is_empty()).then_some(s)
 }

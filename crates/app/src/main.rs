@@ -2,15 +2,17 @@
 //! SenseiDE: makes Age of Empires II: DE run smoother on low-end PCs without touching the
 //! simulation. This crate is only the UI; all work is done by `sensei-core`.
 //!
-//! `--demo` runs the UI on mock data (no game, no changes to the PC). `--light` starts in the
-//! light theme, `--page=<name>` on a given page (boost, effects, launch, mods, options,
-//! patches, benchmark, history, settings).
+//! `--demo` runs the UI on mock data (no changes to the PC). `--page=<name>` opens a given page
+//! (boost, effects, launch, mods, options, patches, benchmark, history, settings).
+//! `--no-game-art` draws the vector template instead of the game's own UI art, and
+//! `--no-game` behaves as if no install was found (the link dialog).
 
 mod app;
 mod chrome;
 mod engine;
 mod icons;
 mod model;
+mod skin;
 mod theme;
 mod ui;
 mod views;
@@ -23,15 +25,15 @@ fn main() {
     if let Some(code) = engine::cli(&args) {
         std::process::exit(code);
     }
-    let demo = std::env::args().any(|a| a == "--demo");
-    let light = std::env::args().any(|a| a == "--light");
+    let has = |f: &str| std::env::args().any(|a| a == f);
+    let flags = app::Flags { demo: has("--demo"), no_art: has("--no-game-art"), no_game: has("--no-game") };
     // `--page=mods` opens on that page (handy for screenshots and UI work).
     let start = std::env::args().find_map(|a| a.strip_prefix("--page=").and_then(model::Page::parse)).unwrap_or(model::Page::Boost);
 
     Application::new().with_assets(icons::Assets).run(move |cx: &mut App| {
         ui::text_input::bind_keys(cx);
-        let (font, mono) = theme::resolve_fonts(cx);
-        let t = if light { theme::Theme::light(font, mono) } else { theme::Theme::dark(font, mono) };
+        // The template skin until the game's art is loaded from the install.
+        let t = theme::Theme::new(skin::Skin::template(cx), theme::resolve_mono(cx));
         cx.set_global(t);
 
         let bounds = Bounds::centered(None, size(px(1060.), px(700.)), cx);
@@ -42,7 +44,7 @@ fn main() {
             app_id: Some("senseide".into()),
             ..Default::default()
         };
-        cx.open_window(opts, |window, cx| cx.new(|cx| app::SenseiApp::new(demo, start, window, cx))).expect("open window");
+        cx.open_window(opts, |window, cx| cx.new(|cx| app::SenseiApp::new(flags, start, window, cx))).expect("open window");
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();

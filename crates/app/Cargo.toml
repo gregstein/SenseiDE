@@ -16,6 +16,8 @@ anyhow.workspace = true
 # with ours (app.manifest: asInvoker + PerMonitorV2), which build.rs embeds instead.
 gpui = { version = "0.2.2", default-features = false }
 unicode-segmentation = "1"
+# Decodes and crops the game's UI art at runtime (already a GPUI dependency).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_UI_Input_KeyboardAndMouse",

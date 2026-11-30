@@ -154,7 +154,7 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, GameInstall, Journal) {
         let d = tempfile::tempdir().unwrap();
-        let g = GameInstall { dir: d.path().join("game"), profile_dir: None, steam_id: None, build: "101.103.1.0".into(), steam_dir: None };
+        let g = GameInstall { dir: d.path().join("game"), profile_dir: None, steam_id: None, build: "101.103.1.0".into(), steam_dir: None, source: crate::game::Source::Manual };
         let a = atlas_dir(&g);
         std::fs::create_dir_all(&a).unwrap();
         std::fs::write(a.join("impact_dust.json"), b"{\"dust\":1}").unwrap();

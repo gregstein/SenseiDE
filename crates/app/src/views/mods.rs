@@ -5,7 +5,7 @@ use crate::app::SenseiApp;
 use crate::model::{format_size, ModSource};
 use crate::theme::{Theme, T_SMALL};
 use crate::ui::{self, Btn, Kind, Row, Tone};
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 
 impl SenseiApp {
     fn visible_mods(&self, cx: &gpui::App) -> Vec<usize> {
@@ -107,7 +107,7 @@ impl SenseiApp {
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_family(t.title_font)
             .text_color(t.muted)
             .child(ui::checkbox("mods-all", all_visible_selected, t, cx.listener(move |this, _, _, cx| {
                 let to = !vis.iter().all(|i| this.model.mods[*i].selected);

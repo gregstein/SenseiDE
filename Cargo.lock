@@ -4011,6 +4011,7 @@ version = "3.0.0"
 dependencies = [
  "anyhow",
  "gpui",
+ "image",
  "sensei-core",
  "unicode-segmentation",
  "windows-sys 0.59.0",

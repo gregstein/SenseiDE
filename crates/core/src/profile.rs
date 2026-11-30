@@ -484,7 +484,7 @@ mod tests {
         std::fs::write(prof.join(NFP_FILE), deflate(&nfp).unwrap()).unwrap();
         std::fs::write(prof.join("GregStein.hkp"), deflate(b"hk1").unwrap()).unwrap();
         std::fs::write(prof.join("TheViper.hki"), deflate(b"hk2").unwrap()).unwrap();
-        let g = GameInstall { dir: d.path().join("game"), profile_dir: Some(d.path().join("7656")), steam_id: None, build: "b".into(), steam_dir: None };
+        let g = GameInstall { dir: d.path().join("game"), profile_dir: Some(d.path().join("7656")), steam_id: None, build: "b".into(), steam_dir: None, source: crate::game::Source::Manual };
         let mut j = Journal::open(Some(d.path().join("app"))).unwrap();
 
         let l = list_hotkeys(&g).unwrap();

@@ -4,7 +4,7 @@
 use crate::app::SenseiApp;
 use crate::theme::{Theme, RADIUS, T_BODY, T_SMALL, T_TITLE};
 use crate::ui::{self, Btn, Kind, Row, Tone};
-use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, SharedString};
 use sensei_core::Safety;
 
 impl SenseiApp {
@@ -47,7 +47,7 @@ impl SenseiApp {
                             .flex()
                             .flex_col()
                             .min_w(px(0.))
-                            .child(div().text_size(px(T_TITLE)).font_weight(FontWeight::SEMIBOLD).child("Launch options"))
+                            .child(div().text_size(px(T_TITLE)).font_family(t.title_font).child("Launch options"))
                             .child(div().text_size(px(T_SMALL)).text_color(t.muted).child("Play uses these. Saving them to Steam also applies them when you start the game from Steam.")),
                     )
                     .child(

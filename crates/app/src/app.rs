@@ -1,5 +1,6 @@
-//! The root view: title bar, left rail, game status strip, the current page and toasts.
-//! All state lives here; pages are `render_*` methods in `views/`.
+//! The root view: title bar, navigation buttons, the content panel (game status strip and the
+//! current page), toasts and the "Link Age of Empires II: DE" dialog. All state lives here;
+//! pages are `render_*` methods in `views/`. The look comes from [`crate::skin`].
 //!
 //! Live mode: every call into sensei-core runs on the background executor ([`SenseiApp::live`]),
 //! then a fresh model is swapped in. Demo mode (`--demo`) changes the mock model only.
@@ -11,16 +12,28 @@ use crate::chrome;
 use crate::engine::Engine;
 use crate::icons::{icon, logo};
 use crate::model::{HistoryRow, Model, Page};
+use crate::skin::{self, GameArt, Skin};
 use crate::theme::{self, Theme, H_TITLEBAR, T_BODY, T_SMALL, W_RAIL};
 use crate::ui::{self, Btn, Kind, SliderPhase, TextInput, Tone};
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, SharedString, Subscription,
+    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
 };
 use sensei_core::watcher::{WatchEvent, WatcherHandle};
 use sensei_core::{Category, TweakState};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::Duration;
+
+/// Start-up switches that change where the look and the game come from.
+#[derive(Clone, Copy, Default)]
+pub struct Flags {
+    pub demo: bool,
+    /// `--no-game-art`: always use the vector template.
+    pub no_art: bool,
+    /// `--no-game`: behave as if no install was found (shows the link dialog).
+    pub no_game: bool,
+}
 
 pub struct SenseiApp {
     pub page: Page,
@@ -38,11 +51,17 @@ pub struct SenseiApp {
     toast_seq: u64,
     /// Mods waiting for the "Move to Recycle Bin?" confirmation.
     pub confirm_delete: bool,
+    pub flags: Flags,
+    /// Install folder the current game art was loaded from.
+    art_for: Option<PathBuf>,
+    /// The "Link Age of Empires II: DE" dialog is open.
+    pub link_open: bool,
     _subs: Vec<Subscription>,
 }
 
 impl SenseiApp {
-    pub fn new(demo: bool, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(flags: Flags, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let demo = flags.demo;
         let model = if demo { Model::demo() } else { Model::empty() };
         let mod_search = cx.new(|cx| TextInput::new(cx, "Search mods"));
         let subs = vec![cx.subscribe(&mod_search, |_, _, _: &ui::text_input::InputEvent, cx| cx.notify())];
@@ -61,47 +80,119 @@ impl SenseiApp {
             toast: None,
             toast_seq: 0,
             confirm_delete: false,
+            flags,
+            art_for: None,
+            link_open: false,
             _subs: subs,
         };
-        if !demo {
-            Self::start_live(cx);
+        if demo {
+            // Demo data, but the real look when the game is installed (read-only).
+            if !flags.no_art && !flags.no_game {
+                cx.spawn(async move |this, cx| {
+                    let found = cx.background_executor().spawn(async { sensei_core::GameInstall::detect(None).ok() }).await;
+                    if let Some(g) = found {
+                        let _ = this.update(cx, |this, cx| this.load_skin(g.dir, g.build, cx));
+                    }
+                })
+                .detach();
+            }
+        } else {
+            Self::start_live(flags, cx);
         }
         this
     }
 
+    /// Loads the game's UI art and fonts from `dir` off the UI thread, then switches the
+    /// skin. Stays on the template when the art is missing.
+    pub fn load_skin(&mut self, dir: PathBuf, build: String, cx: &mut Context<Self>) {
+        if self.flags.no_art || self.art_for.as_ref() == Some(&dir) {
+            return;
+        }
+        self.art_for = Some(dir.clone());
+        cx.spawn(async move |this, cx| {
+            let (art, fonts) = cx.background_executor().spawn(async move { (GameArt::load(&dir, &build), skin::load_fonts(&dir)) }).await;
+            let _ = this.update(cx, |_, cx| {
+                if !art.usable() {
+                    return;
+                }
+                if !fonts.is_empty() {
+                    let _ = cx.text_system().add_fonts(fonts.into_iter().map(std::borrow::Cow::Owned).collect());
+                }
+                let template = Skin::template(cx);
+                let names = cx.text_system().all_font_names();
+                let title = if names.iter().any(|n| n == "Trajan Pro") { "Trajan Pro" } else { template.title };
+                let art: &'static GameArt = Box::leak(Box::new(art));
+                let t = theme::get(cx).with_skin(Skin { art: Some(art), title, body: template.body });
+                cx.set_global(t);
+                cx.refresh_windows();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Back to the vector template (the linked folder is gone or was changed).
+    fn drop_skin(&mut self, cx: &mut Context<Self>) {
+        if self.art_for.take().is_some() {
+            let t = theme::get(cx).with_skin(Skin::template(cx));
+            cx.set_global(t);
+            cx.refresh_windows();
+        }
+    }
+
+    /// After the engine (re)detected the game: load its art, or ask to link it.
+    pub fn after_detect(&mut self, cx: &mut Context<Self>) {
+        let found = self.engine.as_ref().and_then(|e| e.game.as_ref().map(|g| (g.dir.clone(), g.build.clone())));
+        match found {
+            Some((dir, build)) => {
+                self.link_open = false;
+                if self.art_for.as_ref() != Some(&dir) {
+                    self.drop_skin(cx);
+                    self.load_skin(dir, build, cx);
+                }
+            }
+            None => {
+                self.drop_skin(cx);
+                self.link_open = true;
+            }
+        }
+        cx.notify();
+    }
+
     /// Opens the engine and builds the first model off the UI thread, then starts the watcher
     /// and the 2 s game check.
-    fn start_live(cx: &mut Context<Self>) {
+    fn start_live(flags: Flags, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move {
-                    let (engine, note) = Engine::open()?;
-                    let model = engine.build();
-                    anyhow::Ok((engine, note, model))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                match res {
-                    Ok((engine, note, model)) => {
+            // Detection first, so the game's art loads while the model is still being built.
+            let opened = cx.background_executor().spawn(async move { Engine::open(!flags.no_game) }).await;
+            let engine = match opened {
+                Ok((engine, note)) => {
+                    let e = engine.clone();
+                    let _ = this.update(cx, |this, cx| {
                         this.watcher = Some(sensei_core::watcher::start(&engine.settings()));
-                        let mode = model.theme;
                         this.engine = Some(engine);
-                        this.swap_model(model);
-                        if theme::get(cx).mode != mode {
-                            let t = theme::get(cx).with_mode(mode);
-                            cx.set_global(t);
-                        }
+                        this.after_detect(cx);
                         if let Some(n) = note {
                             this.show_toast(Tone::Warn, n, cx);
                         }
-                    }
-                    Err(e) => this.show_toast(Tone::Bad, format!("SenseiDE could not start its engine: {e:#}"), cx),
+                    });
+                    e
                 }
+                Err(e) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.loading = false;
+                        this.show_toast(Tone::Bad, format!("SenseiDE could not start its engine: {e:#}"), cx);
+                    });
+                    return;
+                }
+            };
+            let model = cx.background_executor().spawn(async move { engine.build() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading = false;
+                this.swap_model(model);
                 cx.notify();
+                Self::watch_game(cx);
             });
-            let _ = this.update(cx, |_, cx| Self::watch_game(cx));
         })
         .detach();
     }
@@ -236,14 +327,6 @@ impl SenseiApp {
             });
         })
         .detach();
-    }
-
-    pub fn set_theme(&mut self, mode: theme::Mode, window: &mut Window, cx: &mut Context<Self>) {
-        let t = theme::get(cx).with_mode(mode);
-        cx.set_global(t);
-        window.refresh();
-        self.live(None, cx, move |e| e.set_theme(mode).map(|_| String::new()));
-        cx.notify();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -412,9 +495,9 @@ impl SenseiApp {
 
     pub fn play(&mut self, cx: &mut Context<Self>) {
         if self.model.demo {
-            self.show_toast(Tone::Accent, "Demo mode: the game would start through Steam now.", cx);
+            self.show_toast(Tone::Accent, "Demo mode: the game would start now.", cx);
         } else {
-            self.live(None, cx, |e| e.play().map(|_| "Starting the game through Steam.".to_string()));
+            self.live(None, cx, |e| e.play().map(|_| "Starting the game.".to_string()));
         }
     }
 
@@ -423,12 +506,13 @@ impl SenseiApp {
 
     fn render_titlebar(&self, t: &Theme) -> impl IntoElement {
         div()
+            .relative()
             .flex()
             .flex_row()
             .flex_none()
             .items_center()
             .h(px(H_TITLEBAR))
-            .bg(t.surface)
+            .bg(gpui::rgba(0x0B0907DC))
             .border_b_1()
             .border_color(t.border)
             .child(
@@ -439,9 +523,9 @@ impl SenseiApp {
                     .gap(px(8.))
                     .h_full()
                     .flex_1()
-                    .pl(px(16.))
-                    .child(logo(20.))
-                    .child(div().text_size(px(T_BODY)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child("SenseiDE"))
+                    .pl(px(12.))
+                    .child(logo(18.))
+                    .child(div().pt(px(if t.skin.game() { 2. } else { 0. })).font_family(t.title_font).text_size(px(13.)).text_color(t.cream).child("SenseiDE"))
                     .when(self.model.demo, |d| d.child(ui::pill("Demo data", Tone::Accent, t))),
             )
             .child(chrome::window_controls(t))
@@ -457,66 +541,67 @@ impl SenseiApp {
             .map(|p| item(*p, (*p == Page::History).then_some(self.model.history.len()), cx).into_any_element())
             .collect();
         div()
+            .relative()
             .flex()
             .flex_col()
             .flex_none()
             .w(px(W_RAIL))
             .h_full()
-            .bg(t.surface)
-            .border_r_1()
-            .border_color(t.border)
-            .p(px(8.))
-            .gap(px(2.))
+            .pl(px(16.))
+            .pr(px(4.))
+            .pt(px(18.))
+            .pb(px(18.))
+            .gap(px(7.))
             .children(main)
             .child(div().flex_1())
-            .child(div().h(px(1.)).mx(px(4.)).my(px(6.)).bg(t.border))
             .children(footer)
     }
 
     fn render_status(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let g = &self.model.game;
         let left = match &g.dir {
-            Some(dir) => div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(12.))
-                .min_w(px(0.))
-                .flex_1()
-                .child(icon("game-controller", 20., t.muted))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_w(px(0.))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(div().text_size(px(T_BODY)).text_color(t.text).child("Age of Empires II: DE"))
-                                .when_some(g.build.clone(), |d, b| d.child(div().text_size(px(T_SMALL)).text_color(t.faint).child(format!("Build {b}")))),
-                        )
-                        .child(div().text_size(px(T_SMALL)).text_color(t.muted).truncate().child(dir.clone())),
-                ),
+            Some(dir) => {
+                let mut sub = Vec::new();
+                if let Some(b) = &g.build {
+                    sub.push(format!("Build {b}"));
+                }
+                if let Some(s) = &g.source {
+                    sub.push(s.clone());
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w(px(0.))
+                    .flex_1()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_baseline()
+                            .gap(px(10.))
+                            .child(div().font_family(t.title_font).text_size(px(15.)).text_color(t.cream).child("Age of Empires II: DE"))
+                            .child(div().text_size(px(T_SMALL)).text_color(t.accent.opacity(0.8)).child(sub.join(" · "))),
+                    )
+                    .child(div().text_size(px(T_SMALL)).text_color(t.muted).truncate().child(dir.clone()))
+            }
             None if self.loading => div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(12.))
                 .flex_1()
-                .child(icon("game-controller", 20., t.faint))
-                .child(div().text_size(px(T_BODY)).text_color(t.muted).child("Looking for the game...")),
+                .child(div().text_size(px(T_BODY)).italic().text_color(t.muted).child("Looking for the game...")),
             None => div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(12.))
+                .gap(px(14.))
                 .flex_1()
-                .child(icon("warning", 20., t.warn))
-                .child(div().text_size(px(T_BODY)).text_color(t.text).child("Game not found"))
-                .child(Btn::new("choose-dir", Kind::Secondary).label("Choose folder").compact().render(t, cx.listener(|this, _, _, cx| this.go(Page::Settings, cx)))),
+                .child(icon("warning", 18., t.warn))
+                .child(div().font_family(t.title_font).text_size(px(15.)).text_color(t.cream).child("Game not linked"))
+                .child(Btn::new("link-game", Kind::Secondary).label("Link game").compact().render(t, cx.listener(|this, _, _, cx| {
+                    this.link_open = true;
+                    cx.notify();
+                }))),
         };
         let running = g.running;
         div()
@@ -524,11 +609,7 @@ impl SenseiApp {
             .flex_row()
             .flex_none()
             .items_center()
-            .gap(px(16.))
-            .h(px(56.))
-            .px(px(24.))
-            .border_b_1()
-            .border_color(t.border)
+            .gap(px(18.))
             .child(left)
             .child(
                 div()
@@ -537,8 +618,8 @@ impl SenseiApp {
                     .flex_none()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(T_SMALL))
-                    .text_color(t.muted)
+                    .text_size(px(T_BODY))
+                    .text_color(if running { t.text } else { t.muted })
                     .child(ui::dot(if running { t.good } else { t.faint }))
                     .child(match (&self.model.session, running) {
                         (Some(s), _) => s.clone(),
@@ -548,11 +629,96 @@ impl SenseiApp {
             )
             .child(
                 Btn::new("play", Kind::Primary)
-                    .icon("play-fill")
+                    .large()
                     .label(if running { "Playing" } else { "Play" })
                     .disabled(running || g.dir.is_none() || self.pending > 0)
                     .render(t, cx.listener(|this, _, _, cx| this.play(cx))),
             )
+    }
+
+    /// "Link Age of Empires II: DE": shown when no install was found. Lists every install
+    /// core can see (Steam, Xbox app / Microsoft Store) and offers a folder picker.
+    fn render_link_dialog(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let cands = self.model.settings.candidates.clone();
+        let busy = self.pending > 0;
+        let mut list = div().flex().flex_col();
+        if cands.is_empty() {
+            list = list.child(div().py(px(10.)).text_size(px(T_BODY)).italic().text_color(t.muted).child("No installs found on this PC. Choose the folder that holds AoE2DE_s.exe."));
+        }
+        for (i, (label, path)) in cands.iter().enumerate() {
+            let p = PathBuf::from(path);
+            list = list.child(
+                ui::Row::new(label.clone())
+                    .first(i == 0)
+                    .summary(path.clone())
+                    .control(
+                        110.,
+                        Btn::new(SharedString::from(format!("link-{i}")), Kind::Primary)
+                            .label("Use this")
+                            .compact()
+                            .disabled(busy)
+                            .render(t, cx.listener(move |this, _, _, cx| this.set_game_dir(Some(p.clone()), cx))),
+                    )
+                    .render(t),
+            );
+        }
+        let frame = div()
+            .relative()
+            .w(px(600.))
+            .shadow(t.popover_shadow())
+            .child(skin::dialog_layer(t, 40.))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .px(px(44.))
+                    .pt(px(34.))
+                    .pb(px(32.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .child(div().font_family(t.title_font).text_size(px(22.)).text_color(t.accent).child(t.skin.caps("Link Age of Empires II: DE")))
+                            .child(skin::ornament(t)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(T_BODY + 1.))
+                            .line_height(px(20.))
+                            .text_color(t.text)
+                            .child("SenseiDE could not find the game. Pick your install below, or choose its folder. Steam and Xbox app / Microsoft Store copies both work."),
+                    )
+                    .child(skin::rule(t))
+                    .child(list)
+                    .child(
+                        div()
+                            .pt(px(10.))
+                            .flex()
+                            .flex_row()
+                            .justify_between()
+                            .child(Btn::new("link-later", Kind::Ghost).label("Not now").render(t, cx.listener(|this, _, _, cx| {
+                                this.link_open = false;
+                                cx.notify();
+                            })))
+                            .child(Btn::new("link-choose", Kind::Secondary).icon("folder-open").label("Choose folder...").disabled(busy).render(
+                                t,
+                                cx.listener(|this, _, _, cx| this.choose_game_dir(cx)),
+                            )),
+                    ),
+            );
+        div()
+            .id("link-dialog")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::black().opacity(0.55))
+            .occlude()
+            .child(frame)
     }
 }
 
@@ -576,6 +742,36 @@ impl Render for SenseiApp {
             Page::History => self.render_history(&t, cx),
             Page::Settings => self.render_settings(&t, window, cx),
         };
+        const CORNER: f32 = 42.;
+        let content = div()
+            .relative()
+            .flex_1()
+            .min_w(px(0.))
+            .mt(px(12.))
+            .mr(px(14.))
+            .mb(px(14.))
+            .ml(px(10.))
+            .child(skin::panel_layer(&t, CORNER))
+            .child(
+                div()
+                    .relative()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .px(px(34.))
+                    .pt(px(24.))
+                    .pb(px(26.))
+                    .child(self.render_status(&t, cx))
+                    .child(div().pt(px(8.)).child(skin::rule(&t)))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("page-{:?}", self.page)))
+                            .flex_1()
+                            .min_h(px(0.))
+                            .overflow_y_scroll()
+                            .child(div().flex().flex_col().gap(px(22.)).px(px(4.)).pt(px(16.)).pb(px(12.)).child(page)),
+                    ),
+            );
         div()
             .key_context("SenseiDE")
             .track_focus(&self.focus)
@@ -587,33 +783,10 @@ impl Render for SenseiApp {
             .font_family(t.font)
             .text_size(px(T_BODY))
             .text_color(t.text)
+            .child(skin::backdrop(&t))
             .child(self.render_titlebar(&t))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .child(self.render_rail(&t, cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(self.render_status(&t, cx))
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("page-{:?}", self.page)))
-                                    .flex_1()
-                                    .min_h(px(0.))
-                                    .overflow_y_scroll()
-                                    .child(div().flex().flex_col().gap(px(24.)).px(px(24.)).pt(px(24.)).pb(px(32.)).child(page)),
-                            ),
-                    ),
-            )
-            .when_some(self.toast.clone(), |d, (tone, text)| {
-                d.child(div().absolute().right(px(24.)).bottom(px(24.)).child(ui::toast(tone, text, &t)))
-            })
+            .child(div().relative().flex().flex_row().flex_1().min_h(px(0.)).child(self.render_rail(&t, cx)).child(content))
+            .when_some(self.toast.clone(), |d, (tone, text)| d.child(div().absolute().right(px(30.)).bottom(px(30.)).child(ui::toast(tone, text, &t))))
+            .when(self.link_open && !self.model.demo, |d| d.child(self.render_link_dialog(&t, cx)))
     }
 }

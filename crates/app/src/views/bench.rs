@@ -6,7 +6,7 @@ use crate::icons::icon;
 use crate::model::BenchResult;
 use crate::theme::{Theme, RADIUS, T_BODY, T_HEAD, T_SMALL};
 use crate::ui::{self, Btn, Kind, Tone};
-use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, SharedString};
 use std::time::Duration;
 
 const COLS: [(&str, f32); 4] = [("Avg frame", 96.), ("1% low", 88.), ("CPU", 72.), ("", 136.)];
@@ -112,7 +112,7 @@ impl SenseiApp {
                 .h(px(40.))
                 .bg(t.raised.opacity(0.5))
                 .text_size(px(T_SMALL))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_family(t.title_font)
                 .text_color(t.muted)
                 .child(div().flex_1().child("Run"));
             for (name, w) in COLS {
@@ -200,7 +200,7 @@ fn metric(name: &'static str, before: f32, after: f32, unit: &'static str, lower
                 .flex_row()
                 .items_end()
                 .gap(px(4.))
-                .child(div().text_size(px(T_HEAD)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(fmt(after)))
+                .child(div().text_size(px(T_HEAD)).line_height(px(28.)).font_family(t.title_font).text_color(t.text).child(fmt(after)))
                 .child(div().pb(px(4.)).text_size(px(T_BODY)).text_color(t.muted).child(unit)),
         )
         .child(

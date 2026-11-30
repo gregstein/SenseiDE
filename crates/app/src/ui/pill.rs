@@ -8,11 +8,11 @@ use gpui::{div, prelude::*, px, Div, Hsla};
 
 pub fn pill(text: impl Into<gpui::SharedString>, tone: Tone, t: &Theme) -> Div {
     let (fg, bg, edge) = match tone {
-        Tone::Neutral => (t.muted, gpui::transparent_black(), t.border),
-        Tone::Accent => (t.accent_hover, t.accent_soft, gpui::transparent_black()),
-        Tone::Good => (t.good, t.tint(t.good), gpui::transparent_black()),
-        Tone::Warn => (t.warn, t.tint(t.warn), gpui::transparent_black()),
-        Tone::Bad => (t.bad, t.tint(t.bad), gpui::transparent_black()),
+        Tone::Neutral => (t.muted, gpui::black().opacity(0.3), t.border),
+        Tone::Accent => (t.accent, t.accent_soft, t.accent.opacity(0.45)),
+        Tone::Good => (t.good, t.tint(t.good), t.good.opacity(0.45)),
+        Tone::Warn => (t.warn, t.tint(t.warn), t.warn.opacity(0.45)),
+        Tone::Bad => (t.bad, t.tint(t.bad), t.bad.opacity(0.45)),
     };
     div()
         .flex_none()
@@ -20,7 +20,6 @@ pub fn pill(text: impl Into<gpui::SharedString>, tone: Tone, t: &Theme) -> Div {
         .items_center()
         .h(px(20.))
         .px(px(8.))
-        .rounded(px(10.))
         .border_1()
         .border_color(edge)
         .bg(bg)
@@ -33,7 +32,7 @@ pub fn pill(text: impl Into<gpui::SharedString>, tone: Tone, t: &Theme) -> Div {
 
 /// 8px status dot.
 pub fn dot(color: Hsla) -> Div {
-    div().flex_none().size(px(8.)).rounded(px(4.)).bg(color)
+    div().flex_none().size(px(8.)).rounded(px(4.)).bg(color).border_1().border_color(gpui::black().opacity(0.6))
 }
 
 /// "Online-safe" (quiet) or "Offline only" (warn colour), with a tooltip saying why.

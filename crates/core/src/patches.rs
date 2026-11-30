@@ -211,7 +211,7 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, GameInstall, Journal, Patch) {
         let d = tempfile::tempdir().unwrap();
-        let g = GameInstall { dir: d.path().join("game"), profile_dir: None, steam_id: None, build: "101.1".into(), steam_dir: None };
+        let g = GameInstall { dir: d.path().join("game"), profile_dir: None, steam_id: None, build: "101.1".into(), steam_dir: None, source: crate::game::Source::Manual };
         std::fs::create_dir_all(g.dir.join("res")).unwrap();
         std::fs::write(g.dir.join("res").join("a.json"), b"A original").unwrap();
         std::fs::write(g.dir.join("res").join("b.json"), b"B original").unwrap();

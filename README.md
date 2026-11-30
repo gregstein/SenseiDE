@@ -7,12 +7,14 @@
 [![GitHub stars](https://img.shields.io/github/stars/gregstein/SenseiDE.svg)](https://github.com/gregstein/SenseiDE/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/gregstein/SenseiDE.svg)](https://github.com/gregstein/SenseiDE/network)
 
-**Unleash the performance of Age of Empires II: Definitive Edition.** SenseiDE 3 is a full rewrite in Rust + GPUI: a small native app (~7 MB, no .NET, no admin needed) that applies measured, reversible tweaks, all of them safe for online play.
+**Unleash the performance of Age of Empires II: Definitive Edition.** SenseiDE 3 is a full rewrite in Rust: a small native app (~7 MB, no .NET, no admin needed) that applies measured, reversible tweaks, all of them safe for online play.
 
 <img src="docs/screenshot.png" width="720">
 
 ## What it does
 
+- **Looks like the game:** SenseiDE reads AoE2:DE's own menu art and fonts from your install at runtime (nothing is bundled), with a matching built-in look until the game is linked.
+- **Finds your game:** Steam and Xbox app / Microsoft Store installs are detected automatically, or link any folder by hand.
 - **Boost:** one-click low-end preset, plus individual tweaks:
   - frame rate cap (the real `FrameLimit`, measured at 60% less CPU than uncapped)
   - render scale 30–100%
@@ -40,7 +42,7 @@ cargo build --release -p senseide-app
 .\target\release\senseide.exe --demo     # mock data, changes nothing
 ```
 
-`crates/core` is the engine (detection, journal, tweaks, profile files, mods, patches, watcher) with unit tests (`cargo test -p sensei-core`). `crates/app` is the GPUI UI. The original C# app (v2.1) is kept in `legacy/`.
+`crates/core` is the engine (detection, journal, tweaks, profile files, mods, patches, watcher) with unit tests (`cargo test -p sensei-core`). `crates/app` is the UI. The original C# app (v2.1) is kept in `legacy/`.
 
 ## Support
 

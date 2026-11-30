@@ -139,15 +139,7 @@ impl SenseiApp {
             div()
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_end()
-                        .justify_between()
-                        .child(ui::section_label(label, None, t))
-                        .children(aside.map(|a| div().pb(px(6.)).child(a))),
-                )
+                .child(div().relative().child(ui::section_label(label, None, t)).children(aside.map(|a| div().absolute().right(px(0.)).top(px(-4.)).child(a))))
                 .child(if rows.is_empty() { ui::notice(Tone::Neutral, empty, t) } else { ui::list_card(t, rows) })
         };
 

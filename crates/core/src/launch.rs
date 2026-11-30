@@ -60,6 +60,15 @@ pub fn command_line(switches: &[String]) -> String {
 /// `<steam>\steam.exe -applaunch 813780 <switches>`, else `steam://rungameid/813780` (no switches).
 pub fn play(game: &GameInstall, switches: &[String]) -> Result<()> {
     let args = sanitize(switches);
+    if game.source == crate::game::Source::Xbox {
+        // Xbox app installs can be started from the exe (switches work); fall back to the
+        // Store entry point, which cannot take switches.
+        let started = std::process::Command::new(game.exe()).current_dir(&game.dir).args(&args).spawn();
+        if started.is_ok() {
+            return Ok(());
+        }
+        return open_url(&format!(r"shell:AppsFolder\{}!App", crate::game::STORE_FAMILY));
+    }
     if let Some(exe) = game.steam_dir.as_ref().map(|d| d.join("steam.exe")).filter(|p| p.is_file()) {
         std::process::Command::new(&exe)
             .arg("-applaunch")

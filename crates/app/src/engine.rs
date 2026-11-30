@@ -5,7 +5,6 @@
 //! for a fresh [`Model`] (`Engine::build`) and swaps it in on the UI thread.
 
 use crate::model::*;
-use crate::theme::Mode;
 use anyhow::{bail, Context, Result};
 use sensei_core::{effects, game, launch, mods, patches, profile, tweaks, GameInstall, Journal, Settings, TweakState};
 use std::path::{Path, PathBuf};
@@ -22,10 +21,12 @@ pub struct Engine {
 impl Engine {
     /// Opens the journal and settings, finds the game, removes patches a game update broke.
     /// Returns the engine and any startup message for a toast.
-    pub fn open() -> Result<(Engine, Option<String>)> {
+    /// `detect = false` skips detection (the `--no-game` flag, to show the link dialog).
+    pub fn open(detect: bool) -> Result<(Engine, Option<String>)> {
         let journal = Journal::open(None).context("opening the undo log")?;
         let settings = Settings::load(Some(&journal.root)).context("reading settings")?;
-        let (game, detect_error) = match GameInstall::detect(settings.game_path.as_deref()) {
+        let found = if detect { GameInstall::detect(settings.game_path.as_deref()) } else { Err(anyhow::anyhow!("Game not linked.")) };
+        let (game, detect_error) = match found {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(format!("{e:#}"))),
         };
@@ -75,14 +76,15 @@ impl Engine {
         m.game = GameStatus {
             dir: self.game.as_ref().map(|g| g.dir.display().to_string()),
             build: self.game.as_ref().map(|g| g.build.clone()),
+            source: self.game.as_ref().map(|g| g.source.label().to_string()),
             running: GameInstall::is_running(),
         };
         m.notes.game = self.detect_error.clone();
         m.settings = SettingsModel {
             manual_dir: settings.game_path.as_ref().map(|p| p.display().to_string()),
             data_dir: self.journal.lock().map(|j| j.root.display().to_string()).unwrap_or_default(),
+            candidates: GameInstall::candidates().into_iter().map(|(s, p)| (s.label().to_string(), p.display().to_string())).collect(),
         };
-        m.theme = if settings.theme == "light" { Mode::Light } else { Mode::Dark };
         m.preset = tweaks::low_end_preset();
         m.bench.available = false;
 
@@ -403,12 +405,6 @@ impl Engine {
 
     // -----------------------------------------------------------------------------------------
     // Settings
-
-    pub fn set_theme(&self, mode: Mode) -> Result<()> {
-        let mut s = self.settings.lock().map_err(|_| anyhow::anyhow!("settings busy"))?;
-        s.theme = if mode == Mode::Light { "light" } else { "dark" }.into();
-        s.save()
-    }
 
     /// Saves (or clears) the manual game folder and detects again. Returns the new engine.
     pub fn set_game_path(&self, path: Option<PathBuf>) -> Result<Engine> {

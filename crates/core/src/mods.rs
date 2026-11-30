@@ -277,7 +277,7 @@ mod tests {
             br#"{"Mods":[{"CheckSum":"1","Enabled":true,"Path":"subscribed//2589_Advanced Idle Pointer","Priority":1,"Title":"Advanced Idle Pointer","WorkshopID":2589},{"Enabled":false,"Path":"local//My Mod","Priority":2}]}"#,
         )
         .unwrap();
-        let g = GameInstall { dir: d.path().join("game"), profile_dir: Some(prof), steam_id: None, build: "b".into(), steam_dir: None };
+        let g = GameInstall { dir: d.path().join("game"), profile_dir: Some(prof), steam_id: None, build: "b".into(), steam_dir: None, source: crate::game::Source::Manual };
         (d, g)
     }
 
