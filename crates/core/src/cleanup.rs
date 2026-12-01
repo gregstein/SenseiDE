@@ -48,6 +48,21 @@ pub struct Group {
     pub kind: Kind,
     pub items: Vec<PathBuf>,
     pub bytes: u64,
+    /// The folder these items live in (for "Open"), if it exists.
+    pub folder: Option<PathBuf>,
+}
+
+/// Where each kind of file lives.
+pub fn folder(game: &GameInstall, kind: Kind) -> Option<PathBuf> {
+    let la = local_appdata();
+    let profile = game.profile_dir.clone();
+    let p = match kind {
+        Kind::CrashDumps => la?.join("CrashDumps"),
+        Kind::CrashReports => la?.join("Microsoft").join("Windows").join("WER").join("ReportArchive"),
+        Kind::Logs => profile?.parent()?.join("logs"),
+        Kind::OldReplays => profile?.join("savegame"),
+    };
+    p.is_dir().then_some(p)
 }
 
 fn local_appdata() -> Option<PathBuf> {
@@ -109,9 +124,9 @@ pub fn old_replays_in(savegame: &Path, days: u32, now: SystemTime) -> Vec<PathBu
         .collect()
 }
 
-fn group(kind: Kind, items: Vec<PathBuf>) -> Group {
+fn group(kind: Kind, items: Vec<PathBuf>, folder: Option<PathBuf>) -> Group {
     let bytes = items.iter().map(|p| tree_size(p)).sum();
-    Group { kind, items, bytes }
+    Group { kind, items, bytes, folder }
 }
 
 /// Everything that can be cleaned now. Groups with nothing in them are still returned (so the
@@ -128,7 +143,7 @@ pub fn scan(game: &GameInstall, replay_days: u32) -> Vec<Group> {
                 Kind::Logs => profile.as_ref().and_then(|p| p.parent()).map(|root| old_logs_in(&root.join("logs"))).unwrap_or_default(),
                 Kind::OldReplays => profile.as_ref().map(|p| old_replays_in(&p.join("savegame"), replay_days, SystemTime::now())).unwrap_or_default(),
             };
-            group(k, items)
+            group(k, items, folder(game, k))
         })
         .collect()
 }

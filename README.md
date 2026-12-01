@@ -30,7 +30,8 @@
 - **Launch:** Play button with the launch switches that still work in current builds (`SKIPINTRO`), and an optional write to Steam's launch options.
 - **Mods:** each mod with its thumbnail; search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
 - **Benchmark:** records the game's real frame times while a replay plays (average FPS, slowest 1%, CPU, RAM), saves every run and compares before and after. It reads Windows' graphics event log, so it asks for administrator rights; nothing is injected into the game.
-- **Clean up:** frees the space taken by crash dumps, crash reports, old logs and old replays. Everything goes to the Recycle Bin.
+- **Clean up:** frees the space taken by crash dumps, crash reports, old logs and old replays, with a button to open each folder. Everything goes to the Recycle Bin.
+- **Backup:** saves your hotkeys, game options, campaign progress and mod list (optionally saved games, replays and local mods) to one zip. Restore it after a reinstall, or import it on another PC; your current setup is backed up first, so a restore can be undone.
 - **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.
 - **Undo history:** every change is journaled first. Undo any single change, or everything at once.
 

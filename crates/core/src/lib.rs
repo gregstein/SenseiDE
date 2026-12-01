@@ -17,6 +17,7 @@ pub mod effects;   // particle atlases: list, disable, restore (per game build)
 pub mod profile;   // Player.nfp / AdditionalOptions.aop (raw DEFLATE) + hotkey profiles
 pub mod mods;      // subscribed/local mods: list, export zip, delete to Recycle Bin
 pub mod cleanup;   // crash dumps, old logs and replays the game leaves behind (to the Recycle Bin)
+pub mod backup;    // profile backups: hotkeys, options, campaign progress, mod list (zip, restore)
 pub mod bench;     // frame-time capture of the running game (ETW DXGI presents) + saved runs
 pub mod watcher;   // "game session" mode: priority/power plan while AoE2DE runs
 pub mod settings;  // %APPDATA%\SenseiDE\settings.json (switches, game path, theme, watcher)

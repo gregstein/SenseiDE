@@ -16,12 +16,13 @@ pub enum Page {
     Options,
     Benchmark,
     Cleanup,
+    Backup,
     History,
     Settings,
 }
 
 impl Page {
-    pub const MAIN: [Page; 7] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark, Page::Cleanup];
+    pub const MAIN: [Page; 8] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark, Page::Cleanup, Page::Backup];
     pub const FOOTER: [Page; 2] = [Page::History, Page::Settings];
 
     pub fn parse(s: &str) -> Option<Page> {
@@ -33,6 +34,7 @@ impl Page {
             "options" => Page::Options,
             "benchmark" => Page::Benchmark,
             "cleanup" => Page::Cleanup,
+            "backup" => Page::Backup,
             "history" => Page::History,
             "settings" => Page::Settings,
             _ => return None,
@@ -48,6 +50,7 @@ impl Page {
             Page::Options => "Hotkeys & Options",
             Page::Benchmark => "Benchmark",
             Page::Cleanup => "Clean up",
+            Page::Backup => "Backup",
             Page::History => "Undo history",
             Page::Settings => "Settings",
         }
@@ -62,6 +65,7 @@ impl Page {
             Page::Options => "keyboard",
             Page::Benchmark => "chart-bar",
             Page::Cleanup => "broom",
+            Page::Backup => "hard-drives",
             Page::History => "clock-counter-clockwise",
             Page::Settings => "gear",
         }
@@ -227,6 +231,8 @@ pub struct CleanGroup {
     pub bytes: u64,
     /// Full paths, as found by the last scan.
     pub items: Vec<String>,
+    /// The folder they live in (the "Open" button), if it exists.
+    pub folder: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -240,6 +246,36 @@ impl CleanupModel {
     pub fn total(&self) -> u64 {
         self.groups.iter().map(|g| g.bytes).sum()
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Backup. Fed by `sensei_core::backup` (profile zips in %APPDATA%\SenseiDE\backups).
+
+pub use sensei_core::backup::Include;
+
+#[derive(Clone, Debug)]
+pub struct BackupRow {
+    pub path: String,
+    pub label: String,
+    pub created: String,
+    pub build: String,
+    pub include: Include,
+    pub files: u64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BackupModel {
+    /// What the next backup includes (the page's switches).
+    pub include: Include,
+    /// Sizes on disk: the profile itself, saved games/replays, local mods.
+    pub size_profile: u64,
+    pub size_saves: u64,
+    pub size_local_mods: u64,
+    /// Newest first.
+    pub rows: Vec<BackupRow>,
+    /// Backup waiting for the "Restore?" confirmation.
+    pub confirm_restore: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -328,6 +364,7 @@ pub struct SectionNotes {
     pub launch: Option<String>,
     pub mods: Option<String>,
     pub profile: Option<String>,
+    pub backup: Option<String>,
 }
 
 pub struct Model {
@@ -345,6 +382,7 @@ pub struct Model {
     pub options: Vec<OptionRow>,
     pub bench: BenchModel,
     pub cleanup: CleanupModel,
+    pub backup: BackupModel,
     pub history: Vec<HistoryRow>,
     pub settings: SettingsModel,
 }
@@ -366,6 +404,7 @@ impl Model {
             options: vec![],
             bench: BenchModel { seconds: 60, ..Default::default() },
             cleanup: CleanupModel { days: 90, groups: vec![] },
+            backup: BackupModel::default(),
             history: vec![],
             settings: SettingsModel::default(),
         }
@@ -591,8 +630,19 @@ impl Model {
             bench,
             cleanup: {
                 use sensei_core::cleanup::Kind;
-                let g = |kind, count, mb: f64| CleanGroup { kind, count, bytes: (mb * 1024. * 1024.) as u64, items: vec![] };
+                let g = |kind, count, mb: f64| CleanGroup { kind, count, bytes: (mb * 1024. * 1024.) as u64, items: vec![], folder: None };
                 CleanupModel { days: 90, groups: vec![g(Kind::OldReplays, 37, 61.4), g(Kind::CrashDumps, 3, 812.0), g(Kind::CrashReports, 2, 1.3), g(Kind::Logs, 24, 0.4)] }
+            },
+            backup: BackupModel {
+                include: Include::default(),
+                size_profile: 64 * 1024,
+                size_saves: 14 * 1024 * 1024,
+                size_local_mods: 0,
+                rows: vec![
+                    BackupRow { path: "a".into(), label: "Before reinstall".into(), created: "2026-11-29T18:40".into(), build: "101.103.57257.0".into(), include: Include { saves: true, local_mods: false }, files: 61, bytes: 9_400_000 },
+                    BackupRow { path: "b".into(), label: "".into(), created: "2026-11-12T09:05".into(), build: "101.103.54800.0".into(), include: Include::default(), files: 18, bytes: 41_000 },
+                ],
+                confirm_restore: None,
             },
             history,
             settings: SettingsModel {

@@ -80,6 +80,31 @@ impl Engine {
             candidates: GameInstall::candidates().into_iter().map(|(s, p)| (s.label().to_string(), p.display().to_string())).collect(),
         };
         m.preset = tweaks::low_end_preset();
+        if let Some(g) = self.game.as_ref() {
+            use sensei_core::backup;
+            let none = backup::Include::default();
+            let base = backup::estimate(g, none);
+            m.backup.size_profile = base;
+            m.backup.size_saves = backup::estimate(g, backup::Include { saves: true, local_mods: false }).saturating_sub(base);
+            m.backup.size_local_mods = backup::estimate(g, backup::Include { saves: false, local_mods: true }).saturating_sub(base);
+        }
+        match sensei_core::backup::list() {
+            Ok(list) => {
+                m.backup.rows = list
+                    .into_iter()
+                    .map(|b| BackupRow {
+                        path: b.path.display().to_string(),
+                        label: b.manifest.label,
+                        created: b.manifest.created,
+                        build: b.manifest.build,
+                        include: b.manifest.include,
+                        files: b.manifest.files,
+                        bytes: b.bytes,
+                    })
+                    .collect()
+            }
+            Err(e) => m.notes.backup = Some(format!("{e:#}")),
+        }
         if let Ok(store) = sensei_core::bench::BenchStore::load() {
             m.bench.runs = store.runs;
             m.bench.baseline = store.baseline;
@@ -93,7 +118,7 @@ impl Engine {
                 .map(|g| {
                     cleanup::scan(g, days)
                         .into_iter()
-                        .map(|x| CleanGroup { kind: x.kind, count: x.items.len(), bytes: x.bytes, items: x.items.iter().map(|p| p.display().to_string()).collect() })
+                        .map(|x| CleanGroup { kind: x.kind, count: x.items.len(), bytes: x.bytes, items: x.items.iter().map(|p| p.display().to_string()).collect(), folder: x.folder.map(|f| f.display().to_string()) })
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -381,6 +406,46 @@ impl Engine {
             store.baseline = store.runs.first().map(|r| r.id.clone());
         }
         store.save()
+    }
+
+    pub fn backup_create(&self, inc: sensei_core::backup::Include) -> Result<()> {
+        sensei_core::backup::create(self.game()?, "", inc).map(|_| ())
+    }
+
+    /// Restores a backup; returns the number of files written.
+    pub fn backup_restore(&self, path: &str) -> Result<u64> {
+        let p = self.backup_path(path)?;
+        sensei_core::backup::restore(self.game()?, &p).map(|(n, _)| n)
+    }
+
+    pub fn backup_delete(&self, path: &str) -> Result<()> {
+        let p = self.backup_path(path)?;
+        mods::recycle(&[p])
+    }
+
+    /// Copies a backup zip from elsewhere (another PC) into the backups folder.
+    pub fn backup_import(&self, from: &Path) -> Result<()> {
+        sensei_core::backup::read_manifest(from)?;
+        let dir = sensei_core::backup::backups_dir()?;
+        let name = from.file_name().context("no file name")?;
+        let mut to = dir.join(name);
+        let mut n = 2;
+        while to.exists() {
+            to = dir.join(format!("{} ({n}).zip", from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
+            n += 1;
+        }
+        std::fs::copy(from, &to).with_context(|| format!("copying {}", from.display()))?;
+        Ok(())
+    }
+
+    /// Only zips inside the backups folder are restored or deleted from the page.
+    fn backup_path(&self, path: &str) -> Result<PathBuf> {
+        let p = PathBuf::from(path);
+        let dir = sensei_core::backup::backups_dir()?;
+        if p.parent().map(|d| d.to_string_lossy().to_lowercase()) != Some(dir.to_string_lossy().to_lowercase()) || !p.is_file() {
+            bail!("{} is not in the backups folder", p.display());
+        }
+        Ok(p)
     }
 
     pub fn set_cleanup_days(&self, days: u32) {

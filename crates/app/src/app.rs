@@ -263,6 +263,7 @@ impl SenseiApp {
         }
         m.session = self.model.session.take();
         m.bench.seconds = self.model.bench.seconds;
+        m.backup.include = self.model.backup.include;
         self.model = m;
     }
 
@@ -759,6 +760,7 @@ impl Render for SenseiApp {
             Page::Options => self.render_options(&t, window, cx),
             Page::Benchmark => self.render_bench(&t, cx),
             Page::Cleanup => self.render_cleanup(&t, cx),
+            Page::Backup => self.render_backup(&t, cx),
             Page::History => self.render_history(&t, cx),
             Page::Settings => self.render_settings(&t, window, cx),
         };

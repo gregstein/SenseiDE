@@ -136,12 +136,30 @@ impl SenseiApp {
                     .title_extra(div().text_size(px(T_SMALL)).text_color(t.muted).child(what))
                     .meta(90., vec![div().text_size(px(T_BODY)).font_weight(FontWeight::SEMIBOLD).text_color(if g.count > 0 { t.text } else { t.faint }).child(if g.count > 0 { format_size(g.bytes) } else { "-".to_string() }).into_any_element()])
                     .control(
-                        84.,
-                        Btn::new(SharedString::from(format!("clean-{i}")), Kind::Secondary)
-                            .label("Clean")
-                            .compact()
-                            .disabled(g.count == 0 || busy || locked)
-                            .render(t, cx.listener(move |this, _, _, cx| this.clean_group(i, cx))),
+                        170.,
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap(px(6.))
+                            .child({
+                                let folder = g.folder.clone();
+                                Btn::new(SharedString::from(format!("open-{i}")), Kind::Ghost)
+                                    .icon("folder-open")
+                                    .label("Open")
+                                    .compact()
+                                    .disabled(folder.is_none())
+                                    .render(t, cx.listener(move |this, _, _, cx| match &folder {
+                                        Some(f) => cx.open_with_system(std::path::Path::new(f)),
+                                        None => this.show_toast(Tone::Neutral, "That folder does not exist on this PC.", cx),
+                                    }))
+                            })
+                            .child(
+                                Btn::new(SharedString::from(format!("clean-{i}")), Kind::Secondary)
+                                    .label("Clean")
+                                    .compact()
+                                    .disabled(g.count == 0 || busy || locked)
+                                    .render(t, cx.listener(move |this, _, _, cx| this.clean_group(i, cx))),
+                            ),
                     )
                     .render(t)
                     .into_any_element()
