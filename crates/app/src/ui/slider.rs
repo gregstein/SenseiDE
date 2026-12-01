@@ -4,7 +4,6 @@
 //! `on_change` gets [`SliderPhase::Preview`] while the pointer is down (update the readout
 //! only) and [`SliderPhase::Commit`] on release or on a key press (apply the value).
 
-use crate::skin;
 use crate::theme::{Theme, T_BODY};
 use gpui::{
     canvas, div, prelude::*, px, App, Bounds, Div, EmptyView, FocusHandle, MouseButton, Pixels, Point, SharedString, Window,
@@ -33,8 +32,8 @@ pub struct Slider {
 }
 
 const TRACK_W: f32 = 140.;
-const THUMB: f32 = 22.;
-const TRACK_H: f32 = 12.;
+const THUMB: f32 = 18.;
+const TRACK_H: f32 = 4.;
 
 impl Slider {
     fn snap(&self, v: f64) -> i64 {
@@ -65,15 +64,31 @@ impl Slider {
         let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
         let this = Rc::new(self);
 
-        let track = div().absolute().left(px(THUMB / 2. - 2.)).top(px((THUMB - TRACK_H) / 2.)).child(skin::slider_track(
-            t,
-            TRACK_W - THUMB + 4.,
-            TRACK_H,
-            frac,
-            this.disabled,
-        ));
-        let thumb = div().absolute().top(px(0.)).left(px(thumb_x)).child(skin::knob(t, THUMB, this.disabled));
-        let ring = focused.then(|| div().absolute().top(px(-2.)).left(px(thumb_x - 2.)).size(px(THUMB + 4.)).border_1().border_color(t.accent.opacity(0.6)));
+        let usable = TRACK_W - THUMB;
+        let (on, off) = if this.disabled { (t.faint, t.text.opacity(0.10)) } else { (t.accent, t.text.opacity(0.14)) };
+        let top = (THUMB - TRACK_H) / 2.;
+        let track = div()
+            .absolute()
+            .left(px(THUMB / 2.))
+            .top(px(top))
+            .w(px(usable))
+            .h(px(TRACK_H))
+            .rounded(px(TRACK_H / 2.))
+            .bg(off)
+            .child(div().absolute().left_0().top_0().h_full().w(px(usable * frac)).rounded(px(TRACK_H / 2.)).bg(on));
+        let knob_hover = t.accent_hover;
+        let thumb = div()
+            .absolute()
+            .top(px(0.))
+            .left(px(thumb_x))
+            .size(px(THUMB))
+            .rounded(px(THUMB / 2.))
+            .bg(on)
+            .when(!this.disabled, |d| d.group_hover("knob", move |s| s.bg(knob_hover)))
+            .child(div().absolute().top(px(5.)).left(px(5.)).size(px(THUMB - 10.)).rounded(px((THUMB - 10.) / 2.)).bg(gpui::white()));
+        let ring = focused.then(|| {
+            div().absolute().top(px(-4.)).left(px(thumb_x - 4.)).size(px(THUMB + 8.)).rounded(px((THUMB + 8.) / 2.)).bg(t.accent.opacity(0.18))
+        });
         let rec = bounds.clone();
         let mut hit = div()
             .id(this.id.clone())
@@ -143,15 +158,9 @@ impl Slider {
                 div()
                     .flex_none()
                     .w(px(58.))
-                    .h(px(24.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(gpui::black().opacity(0.5))
-                    .border_1()
-                    .border_color(if focused { t.border_strong } else { t.border })
                     .text_size(px(T_BODY))
-                    .text_color(t.cream)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(if focused { t.accent_hover } else { t.text })
                     .child(this.readout.clone()),
             )
     }

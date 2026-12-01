@@ -4,7 +4,7 @@
 //!
 //! `--demo` runs the UI on mock data (no changes to the PC). `--page=<name>` opens a given page
 //! (boost, effects, launch, mods, options, benchmark, history, settings).
-//! `--no-game-art` draws the vector template instead of the game's own UI art, and
+//! `--no-game-art` keeps the banner a flat field instead of the game's painting, and
 //! `--no-game` behaves as if no install was found (the link dialog).
 
 mod app;

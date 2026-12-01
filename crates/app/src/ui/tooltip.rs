@@ -1,6 +1,6 @@
-//! A one-line tooltip: the only popover with a shadow besides toasts.
+//! A one-line tooltip: indigo with seashell text. It floats, so it has a shadow.
 
-use crate::theme::{self, Theme, RADIUS, T_SMALL};
+use crate::theme::{self, Theme, T_SMALL};
 use gpui::{div, prelude::*, px, AnyView, App, Context, SharedString, Window};
 
 pub struct Tip {
@@ -13,14 +13,13 @@ impl Render for Tip {
         div()
             .font_family(t.font)
             .text_size(px(T_SMALL))
-            .text_color(t.text)
-            .bg(gpui::rgb(0x14110D))
-            .border_1()
-            .border_color(t.border_strong)
-            .rounded(px(RADIUS))
+            .text_color(t.on_field)
+            .bg(t.field)
+            .rounded(px(5.))
             .shadow(t.popover_shadow())
-            .px(px(8.))
-            .py(px(4.))
+            .max_w(px(340.))
+            .px(px(10.))
+            .py(px(6.))
             .child(self.text.clone())
     }
 }

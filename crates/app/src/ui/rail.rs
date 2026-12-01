@@ -1,56 +1,58 @@
-//! Navigation button: the game's red menu button with a title-font caption. The selected
-//! page uses the gold "checked" face with dark text, as the game marks a chosen option.
+//! Navigation item on the indigo field: icon and label. The open page gets a lighter field,
+//! full-strength text and a sunset bar, the colour of the sensei's hat in the logo.
 
-use crate::skin::{self, Face};
+use crate::icons::icon;
 use crate::theme::Theme;
-use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, Stateful, Window};
+use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, FontWeight, Stateful, Window};
 
-pub const H_NAV: f32 = 40.;
+pub const H_NAV: f32 = 38.;
 
 pub fn rail_item(
     id: impl Into<ElementId>,
-    _icon_name: &'static str,
+    icon_name: &'static str,
     label: &'static str,
     selected: bool,
     badge: Option<usize>,
     t: &Theme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let fg = if selected { t.on_accent } else { t.cream };
+    let fg = if selected { t.on_field } else { t.on_field_muted };
+    let hover_bg = t.field_raised.opacity(0.6);
+    let hover_fg = t.on_field;
     div()
         .id(id)
-        .group("nav")
         .relative()
         .flex()
         .flex_row()
         .items_center()
-        .justify_center()
+        .gap(px(12.))
         .h(px(H_NAV))
-        .px(px(14.))
-        .font_family(t.title_font)
+        .pl(px(14.))
+        .pr(px(10.))
+        .rounded(px(6.))
         .text_size(px(14.))
+        .font_weight(if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
         .text_color(fg)
         .cursor_pointer()
-        .children(skin::button_layers(t, if selected { Face::Checked } else { Face::Primary }, H_NAV, false, "nav"))
-        .child(div().relative().pt(px(if t.skin.game() { 2. } else { 0. })).truncate().child(t.skin.caps(label)))
+        .when(selected, |d| d.bg(t.field_raised))
+        .when(!selected, |d| d.hover(move |s| s.bg(hover_bg).text_color(hover_fg)))
+        .when(selected, |d| d.child(div().absolute().left(px(0.)).top(px(9.)).w(px(3.)).h(px(H_NAV - 18.)).rounded(px(2.)).bg(t.sun)))
+        .child(icon(icon_name, 18., if selected { t.sun } else { fg }))
+        .child(div().flex_1().min_w(px(0.)).truncate().child(label))
         .when_some(badge.filter(|n| *n > 0), |d, n| {
             d.child(
                 div()
-                    .absolute()
-                    .right(px(12.))
-                    .top(px((H_NAV - 18.) / 2.))
-                    .h(px(18.))
-                    .min_w(px(18.))
-                    .px(px(5.))
+                    .flex_none()
+                    .h(px(20.))
+                    .min_w(px(20.))
+                    .px(px(6.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(gpui::black().opacity(0.55))
-                    .border_1()
-                    .border_color(t.accent.opacity(0.7))
-                    .font_family(t.font)
+                    .rounded(px(10.))
+                    .bg(t.on_field.opacity(0.12))
                     .text_size(px(12.))
-                    .text_color(t.accent)
+                    .text_color(t.on_field)
                     .child(n.to_string()),
             )
         })

@@ -1,7 +1,13 @@
-//! Colour and type tokens, taken from Age of Empires II: DE's own menus: gold titles and
-//! rules (#FFCF00 / #FFAE00), cream and light-grey text, dark translucent panels, red
-//! buttons. One theme only (the game has no light mode). The art itself lives in
-//! [`crate::skin`]; the theme carries the active [`Skin`] so every component can reach it.
+//! Colour and type tokens. The palette is five colours and nothing else:
+//!
+//! * Seashell `#FFF7F1`: the page ground. Content blocks are white, one tone step up.
+//! * Dark indigo `#1A0D3F`: all text, and the whole navigation column as a field.
+//! * Vermilion `#DB3801`: the one accent, on actions and on switches that are on.
+//! * Sunset `#F4AE29`: the sensei's hat in the logo; marks the open page and "high impact".
+//! * Purple `#6C00DB` is part of the brand but is kept out of the UI on purpose.
+//!
+//! Surfaces are told apart by tone, never by hairlines or shadows. Only things that float
+//! (toast, tooltip, dialog) get a shadow. One type family (Segoe UI), three working sizes.
 
 use crate::skin::Skin;
 use gpui::{rgb, App, BoxShadow, Global, Hsla};
@@ -9,33 +15,39 @@ use gpui::{rgb, App, BoxShadow, Global, Hsla};
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub skin: Skin,
-    /// Window ground behind everything (template skin).
+    /// Page ground (seashell).
     pub base: Hsla,
-    /// Inset boxes on a panel (cards, readouts, inputs).
+    /// Content blocks on the ground (white).
     pub surface: Hsla,
-    /// Hover fills.
+    /// Hover fills and table heads on a block.
     pub raised: Hsla,
-    /// Gold hairlines.
+    /// Form-field edges only (inputs, checkboxes).
     pub border: Hsla,
     pub border_strong: Hsla,
-    /// Body text.
+    /// Body text (indigo).
     pub text: Hsla,
-    /// Titles and button labels.
-    pub cream: Hsla,
     pub muted: Hsla,
     pub faint: Hsla,
-    /// Gold: page titles, selected states, accents.
+    /// Vermilion: actions and "on".
     pub accent: Hsla,
     pub accent_hover: Hsla,
     pub accent_soft: Hsla,
-    /// Text on gold.
+    /// Text on vermilion and on the indigo field.
     pub on_accent: Hsla,
+    /// Sunset: the open page, high-impact tags.
+    pub sun: Hsla,
+    /// The navigation field (indigo) and its states.
+    pub field: Hsla,
+    pub field_raised: Hsla,
+    pub on_field: Hsla,
+    pub on_field_muted: Hsla,
     pub good: Hsla,
     pub warn: Hsla,
+    /// Warn colour dark enough for text on seashell.
+    pub warn_text: Hsla,
     pub bad: Hsla,
-    /// Body font (Times New Roman).
     pub font: &'static str,
-    /// Titles, buttons and navigation (Trajan Pro or Palatino Linotype).
+    /// Display face for page titles (Segoe UI Variable Display on Windows 11).
     pub title_font: &'static str,
     pub mono: &'static str,
 }
@@ -46,40 +58,51 @@ fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// Type steps (px): small, body, row title, page heading. Times runs small, so body is 14.
+pub const INK: u32 = 0x1A0D3F;
+pub const SEASHELL: u32 = 0xFFF7F1;
+pub const VERMILION: u32 = 0xDB3801;
+pub const SUNSET: u32 = 0xF4AE29;
+
+/// Type steps (px): small, body, row title, page title.
 pub const T_SMALL: f32 = 13.0;
 pub const T_BODY: f32 = 14.0;
 pub const T_TITLE: f32 = 15.0;
-pub const T_HEAD: f32 = 26.0;
-/// Corners are square in DE; kept as a token for inputs.
-pub const RADIUS: f32 = 0.0;
+pub const T_HEAD: f32 = 30.0;
+/// Corner radius of blocks and fields. Buttons and switches are fully round.
+pub const RADIUS: f32 = 6.0;
 /// Control heights.
-pub const H_BTN: f32 = 34.0;
-pub const H_ICON_BTN: f32 = 26.0;
-/// Title bar height and navigation column width.
-pub const H_TITLEBAR: f32 = 32.0;
-pub const W_RAIL: f32 = 214.0;
+pub const H_BTN: f32 = 36.0;
+pub const H_ICON_BTN: f32 = 28.0;
+/// Top strip height and navigation column width.
+pub const H_TITLEBAR: f32 = 36.0;
+pub const W_RAIL: f32 = 216.0;
 
 impl Theme {
     pub fn new(skin: Skin, mono: &'static str) -> Self {
+        let ink = c(INK);
         Self {
             skin,
-            base: c(0x15120E),
-            surface: gpui::black().opacity(0.38),
-            raised: c(0xFFD27A).opacity(0.07),
-            border: c(0xC9A13B).opacity(0.32),
-            border_strong: c(0xC9A13B).opacity(0.65),
-            text: c(0xE4DDCD),
-            cream: c(0xF2E6C9),
-            muted: c(0xB0A792),
-            faint: c(0x7D7466),
-            accent: c(0xFFC21A),
-            accent_hover: c(0xFFD54F),
-            accent_soft: c(0xFFAE00).opacity(0.14),
-            on_accent: c(0x2B1A00),
-            good: c(0x9BC45C),
-            warn: c(0xFA9700),
-            bad: c(0xE5533D),
+            base: c(SEASHELL),
+            surface: c(0xFFFFFF),
+            raised: ink.opacity(0.05),
+            border: ink.opacity(0.16),
+            border_strong: ink.opacity(0.32),
+            text: ink,
+            muted: c(0x5C5274),
+            faint: c(0x8E87A2),
+            accent: c(VERMILION),
+            accent_hover: c(0xB92F00),
+            accent_soft: c(VERMILION).opacity(0.10),
+            on_accent: c(SEASHELL),
+            sun: c(SUNSET),
+            field: ink,
+            field_raised: c(0x2D2156),
+            on_field: c(SEASHELL),
+            on_field_muted: c(SEASHELL).opacity(0.62),
+            good: c(0x1E7A4C),
+            warn: c(0x8A5200),
+            warn_text: c(0x8A5200),
+            bad: c(0xB42318),
             font: skin.body,
             title_font: skin.title,
             mono,
@@ -90,17 +113,17 @@ impl Theme {
         Self::new(skin, self.mono)
     }
 
-    /// Tinted background for a status colour (notices).
+    /// Tinted background for a status colour (notices, tags).
     pub fn tint(&self, color: Hsla) -> Hsla {
-        color.opacity(0.10)
+        color.opacity(0.12)
     }
 
-    /// Shadow under toasts and tooltips.
+    /// Shadow under things that float: toasts, tooltips, dialogs.
     pub fn popover_shadow(&self) -> Vec<BoxShadow> {
         vec![BoxShadow {
-            color: gpui::black().opacity(0.55),
-            offset: gpui::point(gpui::px(0.), gpui::px(4.)),
-            blur_radius: gpui::px(14.),
+            color: c(INK).opacity(0.22),
+            offset: gpui::point(gpui::px(0.), gpui::px(8.)),
+            blur_radius: gpui::px(24.),
             spread_radius: gpui::px(0.),
         }]
     }

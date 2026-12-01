@@ -1,8 +1,11 @@
-//! On/off control: the game's red checkbox with the gold tick (no switch, as in DE).
+//! On/off switch: vermilion track when on, a quiet indigo tint when off.
 
-use crate::skin;
 use crate::theme::Theme;
-use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, Stateful, Window};
+use gpui::{div, prelude::*, px, App, ClickEvent, ElementId, Stateful, Window};
+
+const W: f32 = 40.;
+const H: f32 = 22.;
+const KNOB: f32 = 16.;
 
 pub fn toggle(
     id: impl Into<ElementId>,
@@ -10,11 +13,22 @@ pub fn toggle(
     disabled: bool,
     t: &Theme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let el = div().id(id).group("chk").flex_none().p(px(2.)).child(skin::checkbox_face(t, on, disabled, 24.));
+) -> Stateful<gpui::Div> {
+    let track = if on { t.accent } else { t.text.opacity(0.18) };
+    let hover = if on { t.accent_hover } else { t.text.opacity(0.28) };
+    let pad = (H - KNOB) / 2.;
+    let el = div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .w(px(W))
+        .h(px(H))
+        .rounded(px(H / 2.))
+        .bg(track)
+        .child(div().absolute().top(px(pad)).left(px(if on { W - KNOB - pad } else { pad })).size(px(KNOB)).rounded(px(KNOB / 2.)).bg(gpui::white()));
     if disabled {
-        el.opacity(0.6)
+        el.opacity(0.45)
     } else {
-        el.cursor_pointer().on_click(on_click)
+        el.cursor_pointer().hover(move |s| s.bg(hover)).on_click(on_click)
     }
 }

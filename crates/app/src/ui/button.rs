@@ -1,12 +1,11 @@
-//! Buttons in the game's style: primary = the red menu button, secondary = the small button
-//! in greys, danger = the small red button, ghost = gold text only. Labels are set in the
-//! title font in capitals. Icon buttons are small gold-on-dark squares with a tooltip.
+//! Buttons: flat fills, fully round, sentence case. Primary = vermilion (one per screen,
+//! the action that matters), secondary = a tint of the ink, danger = red, ghost = vermilion
+//! text only. Icon buttons are round and quiet until hovered.
 
 use super::tooltip::tip;
 use crate::icons::icon;
-use crate::skin::{self, Face};
 use crate::theme::{Theme, H_BTN, H_ICON_BTN};
-use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, SharedString, Stateful, Window};
+use gpui::{div, prelude::*, px, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful, Window};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -24,11 +23,12 @@ pub struct Btn {
     disabled: bool,
     compact: bool,
     large: bool,
+    on_dark: bool,
 }
 
 impl Btn {
     pub fn new(id: impl Into<ElementId>, kind: Kind) -> Self {
-        Self { id: id.into(), kind, label: None, icon: None, disabled: false, compact: false, large: false }
+        Self { id: id.into(), kind, label: None, icon: None, disabled: false, compact: false, large: false, on_dark: false }
     }
     pub fn label(mut self, l: impl Into<SharedString>) -> Self {
         self.label = Some(l.into());
@@ -42,50 +42,49 @@ impl Btn {
         self.disabled = d;
         self
     }
-    /// 28px tall, for buttons inside list rows.
+    /// 30px tall, for buttons inside list rows.
     pub fn compact(mut self) -> Self {
         self.compact = true;
         self
     }
-    /// 42px tall (Play).
+    /// 44px tall (Play).
     pub fn large(mut self) -> Self {
         self.large = true;
+        self
+    }
+    /// Sits on the indigo field (the banner): secondary and disabled faces lighten.
+    pub fn on_dark(mut self) -> Self {
+        self.on_dark = true;
         self
     }
 
     pub fn render(self, t: &Theme, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Stateful<Div> {
         let h = if self.large {
-            42.
+            44.
         } else if self.compact {
-            28.
+            30.
         } else {
             H_BTN
         };
-        let size = if self.large {
-            16.
-        } else if self.compact {
-            12.
+        let size = if self.large { 16. } else { 14. };
+        let (bg, hover_bg, fg) = match (self.kind, self.on_dark) {
+            (Kind::Primary, _) => (Some(t.accent), Some(t.accent_hover), t.on_accent),
+            (Kind::Danger, _) => (Some(t.bad), Some(t.bad.opacity(0.85)), t.on_accent),
+            (Kind::Secondary, false) => (Some(t.text.opacity(0.07)), Some(t.text.opacity(0.12)), t.text),
+            (Kind::Secondary, true) => (Some(t.on_field.opacity(0.14)), Some(t.on_field.opacity(0.22)), t.on_field),
+            (Kind::Ghost, false) => (None, Some(t.accent_soft), t.accent_hover),
+            (Kind::Ghost, true) => (None, Some(t.on_field.opacity(0.12)), t.on_field),
+        };
+        let (bg, fg) = if self.disabled {
+            let quiet = if self.on_dark { t.on_field.opacity(0.10) } else { t.text.opacity(0.06) };
+            let fg = if self.on_dark { t.on_field.opacity(0.45) } else { t.faint };
+            (bg.map(|_| quiet), fg)
         } else {
-            13.
+            (bg, fg)
         };
-        let label = self.label.map(|l| SharedString::from(t.skin.caps(&l)));
-        let ghost = self.kind == Kind::Ghost;
-        let fg = if self.disabled {
-            t.faint
-        } else if ghost {
-            t.accent
-        } else {
-            t.cream
-        };
-        let face = match self.kind {
-            Kind::Primary => Face::Primary,
-            Kind::Danger => Face::Danger,
-            _ => Face::Secondary,
-        };
+        let has_label = self.label.is_some();
         let mut b = div()
             .id(self.id)
-            .group("btn")
-            .relative()
             .flex()
             .flex_none()
             .flex_row()
@@ -93,32 +92,29 @@ impl Btn {
             .justify_center()
             .gap(px(8.))
             .h(px(h))
-            .px(px(if label.is_some() { if self.large { 30. } else if self.compact { 14. } else { 20. } } else { 0. }))
-            .when(label.is_none(), |d| d.w(px(h)))
-            .font_family(t.title_font)
+            .rounded(px(h / 2.))
+            .px(px(if has_label { if self.large { 28. } else if self.compact { 14. } else { 18. } } else { 0. }))
+            .when(!has_label, |d| d.w(px(h)))
             .text_color(fg)
             .text_size(px(size))
-            .whitespace_nowrap();
-        if !ghost {
-            b = b.children(skin::button_layers(t, face, h, self.disabled, "btn"));
-        }
+            .font_weight(FontWeight::SEMIBOLD)
+            .whitespace_nowrap()
+            .when_some(bg, |d, c| d.bg(c));
         if let Some(i) = self.icon {
             b = b.child(icon(i, size + 2., fg));
         }
-        if let Some(l) = label {
-            // Trajan sits high in its line box; nudge it to the optical centre.
-            b = b.child(div().pt(px(if t.skin.game() { 2. } else { 1. })).child(l));
+        if let Some(l) = self.label {
+            b = b.child(l);
         }
         if self.disabled {
             b
         } else {
-            let hover = t.accent_hover;
-            b.cursor_pointer().when(ghost, |d| d.hover(move |s| s.text_color(hover))).active(|s| s.opacity(0.85)).on_click(on_click)
+            b.cursor_pointer().when_some(hover_bg, |d, c| d.hover(move |s| s.bg(c))).active(|s| s.opacity(0.85)).on_click(on_click)
         }
     }
 }
 
-/// Small square button with an icon and a tooltip (row undo).
+/// Small round button with an icon and a tooltip (row undo).
 pub fn icon_button(
     id: impl Into<ElementId>,
     name: &'static str,
@@ -126,26 +122,24 @@ pub fn icon_button(
     t: &Theme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let (hover_edge, hover_text) = (t.border_strong, t.accent_hover);
+    let (hover_bg, hover_fg) = (t.accent_soft, t.accent_hover);
     div()
         .id(id)
+        .group("iconbtn")
         .flex_none()
         .size(px(H_ICON_BTN))
         .flex()
         .items_center()
         .justify_center()
-        .bg(gpui::black().opacity(0.45))
-        .border_1()
-        .border_color(t.border)
+        .rounded(px(H_ICON_BTN / 2.))
         .cursor_pointer()
-        .group("iconbtn")
-        .hover(move |s| s.border_color(hover_edge))
-        .child(icon(name, 14., t.accent).group_hover("iconbtn", move |s| s.text_color(hover_text)))
+        .hover(move |s| s.bg(hover_bg))
+        .child(icon(name, 16., t.muted).group_hover("iconbtn", move |s| s.text_color(hover_fg)))
         .tooltip(tip(tooltip))
         .on_click(on_click)
 }
 
-/// A row of mutually exclusive options: small buttons, the chosen one red with gold text.
+/// Mutually exclusive options in one tinted track; the chosen one is white with ink text.
 pub fn segmented(
     id: impl Into<SharedString>,
     options: &[&'static str],
@@ -154,28 +148,27 @@ pub fn segmented(
     on_pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
     let id: SharedString = id.into();
-    let mut wrap = div().flex().flex_row().flex_none().gap(px(4.));
+    let mut wrap = div().flex().flex_row().flex_none().p(px(3.)).gap(px(2.)).rounded(px(16.)).bg(t.text.opacity(0.07));
+    let hover = t.text.opacity(0.06);
     for (i, label) in options.iter().enumerate() {
         let on = i == selected;
         let pick = on_pick.clone();
-        let h = 26.;
         wrap = wrap.child(
             div()
                 .id((id.clone(), i))
-                .group("seg")
-                .relative()
-                .h(px(h))
+                .h(px(26.))
                 .min_w(px(34.))
-                .px(px(10.))
+                .px(px(12.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .font_family(t.title_font)
-                .text_size(px(12.))
-                .text_color(if on { t.accent } else { t.muted })
-                .children(skin::button_layers(t, if on { Face::Danger } else { Face::Secondary }, h, false, "seg"))
-                .child(div().pt(px(2.)).child(t.skin.caps(label)))
-                .when(!on, |d| d.cursor_pointer().on_click(move |_, w, cx| pick(i, w, cx))),
+                .rounded(px(13.))
+                .text_size(px(13.))
+                .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if on { t.text } else { t.muted })
+                .when(on, |d| d.bg(t.surface))
+                .when(!on, |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_click(move |_, w, cx| pick(i, w, cx)))
+                .child(*label),
         );
     }
     wrap

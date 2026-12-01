@@ -4,7 +4,7 @@
 use crate::app::SenseiApp;
 use crate::icons::icon;
 use crate::model::BenchResult;
-use crate::theme::{Theme, RADIUS, T_BODY, T_HEAD, T_SMALL};
+use crate::theme::{Theme, T_BODY, T_HEAD, T_SMALL};
 use crate::ui::{self, Btn, Kind, Tone};
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, SharedString};
 use std::time::Duration;
@@ -52,7 +52,7 @@ impl SenseiApp {
                 .flex_row()
                 .items_center()
                 .gap(px(16.))
-                .child(div().flex_none().size(px(40.)).flex().items_center().justify_center().rounded(px(RADIUS)).bg(t.raised).child(icon("film-strip", 20., t.muted)))
+                .child(div().flex_none().size(px(40.)).flex().items_center().justify_center().rounded(px(20.)).bg(t.raised).child(icon("film-strip", 20., t.text)))
                 .child(
                     div()
                         .flex()
@@ -112,7 +112,7 @@ impl SenseiApp {
                 .h(px(40.))
                 .bg(t.raised.opacity(0.5))
                 .text_size(px(T_SMALL))
-                .font_family(t.title_font)
+                .font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(t.muted)
                 .child(div().flex_1().child("Run"));
             for (name, w) in COLS {
@@ -145,8 +145,6 @@ impl SenseiApp {
                     .gap(px(16.))
                     .px(px(16.))
                     .min_h(px(56.))
-                    .border_t_1()
-                    .border_color(t.border)
                     .child(
                         div()
                             .flex()
@@ -200,7 +198,7 @@ fn metric(name: &'static str, before: f32, after: f32, unit: &'static str, lower
                 .flex_row()
                 .items_end()
                 .gap(px(4.))
-                .child(div().text_size(px(T_HEAD)).line_height(px(28.)).font_family(t.title_font).text_color(t.text).child(fmt(after)))
+                .child(div().text_size(px(T_HEAD)).line_height(px(28.)).font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD).text_color(t.text).child(fmt(after)))
                 .child(div().pb(px(4.)).text_size(px(T_BODY)).text_color(t.muted).child(unit)),
         )
         .child(

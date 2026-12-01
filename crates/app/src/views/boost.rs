@@ -3,10 +3,10 @@
 use crate::app::SenseiApp;
 use crate::icons::icon;
 use crate::model::{TweakRow, BOOST_GROUPS};
-use crate::theme::{Theme, RADIUS, T_BODY, T_TITLE};
+use crate::theme::{Theme, T_BODY};
 use crate::ui::{self, Btn, Kind, Row, Slider, Tone};
 use crate::ui::tooltip::tip;
-use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
 use sensei_core::TweakState;
 
 /// Width of the control column (slider + readout), shared by every row for alignment.
@@ -40,22 +40,33 @@ impl SenseiApp {
             .count();
         let any_undo = !self.model.history.is_empty();
 
-        let preset = ui::card(t).child(
+        // The preset is the one thing most people come for: a large count of what is on,
+        // a bar of the same, and the two actions.
+        let frac = if preset_total > 0 { preset_done as f32 / preset_total as f32 } else { 0. };
+        let complete = preset_done == preset_total && preset_total > 0;
+        let preset = ui::card(t).p(px(24.)).gap(px(18.)).child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(16.))
+                .gap(px(28.))
                 .child(
                     div()
                         .flex_none()
-                        .size(px(40.))
                         .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(RADIUS))
-                        .bg(gpui::black().opacity(0.4)).border_1().border_color(t.border)
-                        .child(icon("gauge", 22., t.accent)),
+                        .flex_row()
+                        .items_baseline()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(48.))
+                                .line_height(px(52.))
+                                .text_color(if complete { t.accent } else { t.text })
+                                .child(preset_done.to_string()),
+                        )
+                        .child(div().text_size(px(18.)).text_color(t.muted).child(format!("of {preset_total}"))),
                 )
                 .child(
                     div()
@@ -63,18 +74,10 @@ impl SenseiApp {
                         .flex_col()
                         .flex_1()
                         .min_w(px(0.))
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(div().text_size(px(T_TITLE)).font_family(t.title_font).child("Low-end preset"))
-                                .child(ui::pill(format!("{preset_done} of {preset_total} applied"), if preset_done == preset_total && preset_total > 0 { Tone::Good } else { Tone::Neutral }, t)),
-                        )
-                        .child(div().text_size(px(T_BODY)).text_color(t.muted).child(
-                            "The tweaks that help most in 8-player games on low-end PCs. All are online-safe; your current values are saved first.",
+                        .gap(px(4.))
+                        .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Low-end preset"))
+                        .child(div().text_size(px(T_BODY)).line_height(px(20.)).text_color(t.muted).child(
+                            "The tweaks that help most in 8-player games on low-end PCs. All are online-safe, and your current values are saved first.",
                         )),
                 )
                 .child(
@@ -86,11 +89,19 @@ impl SenseiApp {
                         .child(Btn::new("undo-all", Kind::Secondary).label("Undo all").disabled(!any_undo).render(t, cx.listener(|this, _, _, cx| this.undo_all(cx))))
                         .child(
                             Btn::new("apply-preset", Kind::Primary)
-                                .label("Apply recommended")
-                                .disabled(preset_total == 0)
+                                .label(if complete { "Applied" } else { "Apply recommended" })
+                                .disabled(preset_total == 0 || complete)
                                 .render(t, cx.listener(|this, _, _, cx| this.apply_preset(cx))),
                         ),
                 ),
+        )
+        .child(
+            div()
+                .relative()
+                .h(px(6.))
+                .rounded(px(3.))
+                .bg(t.text.opacity(0.08))
+                .child(div().absolute().left_0().top_0().h_full().w(gpui::relative(frac)).rounded(px(3.)).bg(t.accent)),
         );
 
         let mut page = div()
@@ -174,7 +185,7 @@ impl SenseiApp {
             r = r.title_extra(
                 div()
                     .id(SharedString::from(format!("admin-{id}")))
-                    .child(crate::skin::lock(t, 15.))
+                    .child(icon("shield", 15., t.muted))
                     .tooltip(tip("Needs administrator rights. Windows asks when you turn it on.")),
             );
         }

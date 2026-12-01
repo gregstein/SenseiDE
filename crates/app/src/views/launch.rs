@@ -47,7 +47,7 @@ impl SenseiApp {
                             .flex()
                             .flex_col()
                             .min_w(px(0.))
-                            .child(div().text_size(px(T_TITLE)).font_family(t.title_font).child("Launch options"))
+                            .child(div().text_size(px(T_TITLE)).font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD).child("Launch options"))
                             .child(div().text_size(px(T_SMALL)).text_color(t.muted).child("Play uses these. Saving them to Steam also applies them when you start the game from Steam.")),
                     )
                     .child(
@@ -84,8 +84,6 @@ impl SenseiApp {
                     .py(px(10.))
                     .rounded(px(RADIUS))
                     .bg(t.base)
-                    .border_1()
-                    .border_color(t.border)
                     .font_family(t.mono)
                     .text_size(px(T_BODY))
                     .text_color(if preview.is_empty() { t.faint } else { t.text })

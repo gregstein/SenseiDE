@@ -56,10 +56,10 @@ pub fn drag_area() -> Div {
     })
 }
 
-/// Minimize, maximize and close, 46x36 like native captions.
+/// Minimize, maximize and close, 46x36 like native captions, light on the banner.
 pub fn window_controls(t: &Theme) -> Div {
     let ctl = |id: &'static str, glyph: &'static str, close: bool| {
-        let (raised, bad, text, white) = (t.raised, t.bad, t.text, gpui::white());
+        let (raised, bad, text, white) = (t.on_field.opacity(0.12), t.bad, t.on_field, gpui::white());
         div()
             .id(id)
             .group(id)
@@ -69,7 +69,7 @@ pub fn window_controls(t: &Theme) -> Div {
             .items_center()
             .justify_center()
             .hover(move |s| if close { s.bg(bad) } else { s.bg(raised) })
-            .child(icon(glyph, 14., t.muted).group_hover(id, move |s| s.text_color(if close { white } else { text })))
+            .child(icon(glyph, 14., t.on_field_muted).group_hover(id, move |s| s.text_color(if close { white } else { text })))
     };
     div()
         .flex()

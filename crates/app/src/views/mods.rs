@@ -107,7 +107,7 @@ impl SenseiApp {
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
-            .font_family(t.title_font)
+            .font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(t.muted)
             .child(ui::checkbox("mods-all", all_visible_selected, t, cx.listener(move |this, _, _, cx| {
                 let to = !vis.iter().all(|i| this.model.mods[*i].selected);

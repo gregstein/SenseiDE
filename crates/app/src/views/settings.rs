@@ -125,9 +125,9 @@ impl SenseiApp {
         );
 
         let look = if t.skin.game() {
-            "The window uses the game's own art and fonts, read from your install."
+            "The banner shows the painting from your game's main menu, read from your install."
         } else {
-            "Link the game to use its own art and fonts. Until then SenseiDE draws a close copy."
+            "Link the game to show its main-menu painting in the banner."
         };
         let section = |label: &'static str, body: gpui::Div| div().flex().flex_col().child(ui::section_label(label, None, t)).child(body);
         div()
@@ -146,7 +146,7 @@ impl SenseiApp {
                     .text_color(t.faint)
                     .child(look)
                     .child(format!("SenseiDE {} · MIT license", env!("CARGO_PKG_VERSION")))
-                    .child("Not affiliated with Microsoft or Forgotten Empires. Game art and fonts belong to their owners and are never copied by SenseiDE."),
+                    .child("Not affiliated with Microsoft or Forgotten Empires. Game art belongs to its owners and is never copied by SenseiDE."),
             )
             .into_any_element()
     }

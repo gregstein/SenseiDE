@@ -77,7 +77,7 @@ impl SenseiApp {
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
-            .font_family(t.title_font)
+            .font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(t.muted)
             .child(div().w(px(16.)))
             .child(div().flex_1().child("Effect"))

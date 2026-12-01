@@ -1,8 +1,7 @@
 //! Inline notices (explanations, warnings) and the transient toast.
 
 use crate::icons::icon;
-use crate::skin;
-use crate::theme::{Theme, T_BODY};
+use crate::theme::{Theme, RADIUS, T_BODY};
 use gpui::{div, prelude::*, px, Div, Hsla, SharedString};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -15,13 +14,24 @@ pub enum Tone {
 }
 
 impl Tone {
+    /// The tone as a text/icon colour on seashell or white.
     pub fn color(self, t: &Theme) -> Hsla {
         match self {
             Tone::Neutral => t.muted,
             Tone::Accent => t.accent,
             Tone::Good => t.good,
-            Tone::Warn => t.warn,
+            Tone::Warn => t.warn_text,
             Tone::Bad => t.bad,
+        }
+    }
+    /// The tone as a flat field behind a notice.
+    fn field(self, t: &Theme) -> Hsla {
+        match self {
+            Tone::Neutral => t.raised,
+            Tone::Accent => t.accent_soft,
+            Tone::Good => t.tint(t.good),
+            Tone::Warn => t.sun.opacity(0.22),
+            Tone::Bad => t.tint(t.bad),
         }
     }
     fn icon(self) -> &'static str {
@@ -33,7 +43,7 @@ impl Tone {
     }
 }
 
-/// A full-width explanation: dark inset, a bar and icon in the tone colour, body text.
+/// A full-width explanation on a flat tint of its tone.
 pub fn notice(tone: Tone, text: impl Into<SharedString>, t: &Theme) -> Div {
     let c = tone.color(t);
     div()
@@ -41,42 +51,40 @@ pub fn notice(tone: Tone, text: impl Into<SharedString>, t: &Theme) -> Div {
         .flex_row()
         .items_start()
         .gap(px(12.))
-        .pl(px(14.))
-        .pr(px(16.))
-        .py(px(10.))
-        .bg(gpui::black().opacity(0.42))
-        .border_l_3()
-        .border_color(c.opacity(0.85))
-        .text_size(px(T_BODY + 1.))
+        .px(px(16.))
+        .py(px(12.))
+        .rounded(px(RADIUS))
+        .bg(tone.field(t))
+        .text_size(px(T_BODY))
         .line_height(px(20.))
         .text_color(t.text)
         .child(div().pt(px(2.)).child(icon(tone.icon(), 16., c)))
         .child(div().flex_1().min_w(px(0.)).child(text.into()))
 }
 
-/// Bottom-right message after an action, in the game's dialog frame. The app positions it
-/// and drops it after a few seconds.
+/// Bottom-right message after an action: an indigo block that floats (it has a shadow).
 pub fn toast(tone: Tone, text: impl Into<SharedString>, t: &Theme) -> Div {
-    let c = tone.color(t);
+    let c = match tone {
+        Tone::Good => gpui::rgb(0x6FD39B).into(),
+        Tone::Warn => t.sun,
+        Tone::Bad => gpui::rgb(0xFF8A7A).into(),
+        Tone::Accent => gpui::rgb(0xFF7A4D).into(),
+        Tone::Neutral => t.on_field_muted,
+    };
     div()
-        .relative()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(12.))
         .max_w(px(460.))
-        .min_h(px(60.))
+        .px(px(18.))
+        .py(px(14.))
+        .rounded(px(RADIUS))
+        .bg(t.field)
         .shadow(t.popover_shadow())
-        .child(skin::dialog_layer(t, 22.))
-        .child(
-            div()
-                .relative()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(10.))
-                .min_h(px(60.))
-                .px(px(26.))
-                .py(px(16.))
-                .text_size(px(T_BODY + 1.))
-                .text_color(t.text)
-                .child(icon(tone.icon(), 18., c))
-                .child(text.into()),
-        )
+        .text_size(px(T_BODY))
+        .line_height(px(20.))
+        .text_color(t.on_field)
+        .child(icon(tone.icon(), 18., c))
+        .child(div().flex_1().min_w(px(0.)).child(text.into()))
 }
