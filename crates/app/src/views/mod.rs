@@ -2,6 +2,8 @@
 
 mod backup;
 mod bench;
+mod ping;
+mod slowdowns;
 mod cleanup;
 mod boost;
 mod effects;

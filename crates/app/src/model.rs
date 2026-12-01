@@ -15,6 +15,8 @@ pub enum Page {
     Mods,
     Options,
     Benchmark,
+    Slowdowns,
+    Ping,
     Cleanup,
     Backup,
     History,
@@ -22,7 +24,8 @@ pub enum Page {
 }
 
 impl Page {
-    pub const MAIN: [Page; 8] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark, Page::Cleanup, Page::Backup];
+    pub const MAIN: [Page; 10] =
+        [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark, Page::Slowdowns, Page::Ping, Page::Cleanup, Page::Backup];
     pub const FOOTER: [Page; 2] = [Page::History, Page::Settings];
 
     pub fn parse(s: &str) -> Option<Page> {
@@ -33,6 +36,8 @@ impl Page {
             "mods" => Page::Mods,
             "options" => Page::Options,
             "benchmark" => Page::Benchmark,
+            "slowdowns" => Page::Slowdowns,
+            "ping" => Page::Ping,
             "cleanup" => Page::Cleanup,
             "backup" => Page::Backup,
             "history" => Page::History,
@@ -49,6 +54,8 @@ impl Page {
             Page::Mods => "Mods",
             Page::Options => "Hotkeys & Options",
             Page::Benchmark => "Benchmark",
+            Page::Slowdowns => "Slowdowns",
+            Page::Ping => "Ping",
             Page::Cleanup => "Clean up",
             Page::Backup => "Backup",
             Page::History => "Undo history",
@@ -64,6 +71,8 @@ impl Page {
             Page::Mods => "puzzle-piece",
             Page::Options => "keyboard",
             Page::Benchmark => "chart-bar",
+            Page::Slowdowns => "pulse",
+            Page::Ping => "cell-signal",
             Page::Cleanup => "broom",
             Page::Backup => "hard-drives",
             Page::History => "clock-counter-clockwise",
@@ -433,60 +442,28 @@ pub fn format_size(bytes: u64) -> String {
 // =============================================================================================
 // Demo data (`--demo`).
 
-fn demo_tweak(
-    id: &'static str,
-    title: &'static str,
-    summary: &'static str,
-    category: Category,
-    safety: Safety,
-    icon: &'static str,
-    needs_admin: bool,
-    range: Option<(i64, i64, i64, i64)>,
-    impact: &'static str,
-    state: TweakState,
-    undo: bool,
-) -> TweakRow {
-    TweakRow {
-        info: TweakInfo { id, title, summary, category, safety, icon, needs_admin, range, impact },
-        state,
-        undo,
-        preview: None,
-        busy: false,
-    }
-}
-
 impl Model {
     pub fn demo() -> Self {
-        use Category::*;
         use Safety::*;
         use TweakState::*;
-        let tweaks = vec![
-            demo_tweak("gfx.render_scale", "Render scale", "Draw the 3D world at a lower resolution; the interface stays sharp.", Graphics, RenderOnly, "frame-corners", false, Some((50, 100, 5, 100)), "High", Value(75), true),
-            demo_tweak("gfx.low_preset", "Low graphics values", "Sets textures, shadows and effects to their lowest values. Your current values are saved first.", Graphics, RenderOnly, "monitor", false, None, "High", Off, false),
-            demo_tweak("gfx.shadows", "Shadows off", "Units and buildings stop casting shadows.", Graphics, RenderOnly, "image", false, None, "Medium", Off, false),
-            demo_tweak("gfx.water", "Simple water", "Flat water without reflections or shore waves.", Graphics, RenderOnly, "waves", false, None, "Medium", On, true),
-            demo_tweak("gfx.ambient", "Ambient animation off", "Stops waving grass, birds and drifting clouds.", Graphics, RenderOnly, "wind", false, None, "Low", Off, false),
-            demo_tweak("sys.gpu_pref", "High-performance GPU", "Tells Windows to run the game on the dedicated graphics card.", System, SystemOnly, "monitor", false, None, "High", On, true),
-            demo_tweak("sys.fso", "Fullscreen optimizations off", "Uses classic exclusive fullscreen, which lowers input delay on some PCs.", System, SystemOnly, "arrows-in", false, None, "Low", Off, false),
-            demo_tweak("sys.priority", "High process priority", "Gives the game CPU time before background apps.", System, SystemOnly, "cpu", true, None, "Medium", Off, false),
-            demo_tweak("sys.power_plan", "Performance power plan while playing", "Switches to the High performance plan when the game starts and back when it closes.", System, SystemOnly, "power", true, None, "Medium", Off, false),
-            demo_tweak("sys.game_dvr", "Game DVR off", "Stops Windows recording gameplay in the background.", System, SystemOnly, "film-strip", false, None, "Low", On, true),
-            demo_tweak("sys.timer", "Timer resolution 1 ms", "Steadier frame pacing on older Windows builds.", System, SystemOnly, "timer", false, None, "Low", Unavailable("Windows 11 manages this itself.".into()), false),
-            demo_tweak("assets.intro", "Skip intro movies", "Goes straight to the menu when the game starts.", Assets, RenderOnly, "film-strip", false, None, "Low", On, true),
-            demo_tweak("assets.particles", "Lighter particle effects", "Smaller fire, smoke and dust atlases. Fine-tune them under Effects.", Assets, RenderOnly, "sparkle", false, None, "High", Partial("3 of 5 atlases replaced. Apply again to finish.".into()), true),
-            demo_tweak("assets.splash", "Plain loading screens", "Replaces large loading art with a plain screen.", Assets, RenderOnly, "image", false, None, "Low", Off, false),
-            demo_tweak("assets.ambient_audio", "Smaller ambient audio bank", "Drops birdsong and ambience loops. Not yet verified for online games.", Assets, OfflineOnly, "speaker-high", false, None, "Low", Off, false),
-        ];
-        let preset = vec![
-            ("gfx.render_scale", Some(75)),
-            ("gfx.low_preset", None),
-            ("gfx.shadows", None),
-            ("gfx.water", None),
-            ("sys.gpu_pref", None),
-            ("sys.game_dvr", None),
-            ("assets.intro", None),
-            ("assets.particles", None),
-        ];
+        // The real catalogue, so demo mode shows the same tweaks and wording as live mode.
+        use sensei_core::tweaks::ids;
+        let tweaks: Vec<TweakRow> = sensei_core::tweaks::all()
+            .iter()
+            .map(|t| {
+                let info = t.info();
+                let (state, undo) = match info.id {
+                    ids::RENDER_SCALE => (Value(75), true),
+                    ids::FPS_CAP => (Value(120), false),
+                    ids::GPU_HIGH_PERF | ids::GAME_DVR_OFF | ids::PARTICLES_OFF | ids::WATER_3D_OFF => (On, true),
+                    ids::GAME_MODE_ON => (On, false),
+                    ids::WINDOWED_OPT => (Unavailable("Needs Windows 11.".into()), false),
+                    _ => (if info.range.is_some() { Value(info.range.map(|r| r.1).unwrap_or(0)) } else { Off }, false),
+                };
+                TweakRow { info, state, undo, preview: None, busy: false }
+            })
+            .collect();
+        let preset = sensei_core::tweaks::low_end_preset();
         let effects = [
             ("blood", "Blood splatter", "drop", "blood_atlas.json", true, "Low"),
             ("fire", "Building fire", "flame", "fire_large.json, fire_small.json", false, "High"),
@@ -603,12 +580,11 @@ impl Model {
             changes: changes.iter().map(|s| s.to_string()).collect(),
         };
         let history = vec![
-            h("assets.particles", "Lighter particle effects", "sparkle", "29 Nov, 18:00", &["File: particles\\fire_large.json (backed up)", "File: particles\\smoke_atlas.json (backed up)", "File: particles\\dust_atlas.json (backed up)"]),
-            h("gfx.render_scale", "Render scale", "frame-corners", "28 Nov, 21:20", &["Registry: RenderScale was 100"]),
-            h("gfx.water", "Simple water", "waves", "28 Nov, 21:20", &["Registry: WaterQuality was 2", "Registry: ShoreWaves was 1"]),
-            h("sys.gpu_pref", "High-performance GPU", "monitor", "28 Nov, 21:12", &["Registry: GpuPreference did not exist"]),
-            h("sys.game_dvr", "Game DVR off", "film-strip", "28 Nov, 21:12", &["Registry: AppCaptureEnabled was 1", "Registry: GameDVR_Enabled was 1"]),
-            h("assets.intro", "Skip intro movies", "film-strip", "28 Nov, 21:10", &["File: movies\\intro.wmv (backed up)", "File: movies\\logos.wmv (backed up)"]),
+            h("particles_off", "Particles off", "sparkle", "29 Nov, 18:00", &["File: particles\\fire_large.json (backed up)", "File: particles\\smoke_atlas.json (backed up)", "File: particles\\dust_atlas.json (backed up)"]),
+            h("render_scale", "Render scale", "frame-corners", "28 Nov, 21:20", &["Registry: RenderScale was 100"]),
+            h("water_3d_off", "3D water off", "waves", "28 Nov, 21:20", &["Registry: WaterQuality was 2", "Registry: ShoreWaves was 1"]),
+            h("gpu_high_perf", "Use the fast GPU", "monitor", "28 Nov, 21:12", &["Registry: GpuPreference did not exist"]),
+            h("game_dvr_off", "Game DVR off", "film-strip", "28 Nov, 21:12", &["Registry: AppCaptureEnabled was 1", "Registry: GameDVR_Enabled was 1"]),
         ];
         Self {
             demo: true,

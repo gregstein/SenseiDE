@@ -18,6 +18,8 @@ pub mod profile;   // Player.nfp / AdditionalOptions.aop (raw DEFLATE) + hotkey 
 pub mod mods;      // subscribed/local mods: list, export zip, delete to Recycle Bin
 pub mod cleanup;   // crash dumps, old logs and replays the game leaves behind (to the Recycle Bin)
 pub mod backup;    // profile backups: hotkeys, options, campaign progress, mod list (zip, restore)
+pub mod usage;     // what slows the PC: per-app CPU/memory/disk, services by name, tracked over time
+pub mod ping;      // live ping to the Azure regions AoE2 servers run in
 pub mod bench;     // frame-time capture of the running game (ETW DXGI presents) + saved runs
 pub mod watcher;   // "game session" mode: priority/power plan while AoE2DE runs
 pub mod settings;  // %APPDATA%\SenseiDE\settings.json (switches, game path, theme, watcher)

@@ -30,6 +30,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Diagnostics_Etw",
   "Win32_System_Time",
   "Win32_System_Performance",
+  "Win32_System_SystemInformation",
+  "Win32_System_Services",
 ] }
 
 [dev-dependencies]

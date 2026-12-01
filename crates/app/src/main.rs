@@ -12,6 +12,7 @@ mod chrome;
 mod engine;
 mod icons;
 mod model;
+mod monitor;
 mod skin;
 mod theme;
 mod thumbs;

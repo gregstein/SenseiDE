@@ -59,6 +59,8 @@ pub struct SenseiApp {
     pub link_open: bool,
     /// Scroll position of the current page (reset when the page changes).
     pub page_scroll: gpui::ScrollHandle,
+    /// Live readings for the Slowdowns and Ping pages.
+    pub monitor: crate::monitor::Monitor,
     _subs: Vec<Subscription>,
 }
 
@@ -87,8 +89,10 @@ impl SenseiApp {
             art_for: None,
             link_open: false,
             page_scroll: gpui::ScrollHandle::new(),
+            monitor: crate::monitor::Monitor::new(demo),
             _subs: subs,
         };
+        Self::start_monitor(cx);
         if demo {
             // Demo data, but the real look when the game is installed (read-only).
             if !flags.no_art && !flags.no_game {
@@ -313,6 +317,7 @@ impl SenseiApp {
         if self.page != page {
             self.page = page;
             self.confirm_delete = false;
+            self.monitor.confirm_close = None;
             self.page_scroll = gpui::ScrollHandle::new();
             cx.notify();
         }
@@ -441,10 +446,30 @@ impl SenseiApp {
     }
 
     pub fn apply_preset(&mut self, cx: &mut Context<Self>) {
-        let todo: Vec<(&'static str, Option<i64>)> = self
+        let list = self.model.preset.clone();
+        self.apply_list(list, "Everything in the preset that can be applied now is already on.", cx);
+    }
+
+    /// Every tweak on the Boost page that does not need administrator rights, sliders at
+    /// their recommended value. Tweaks that need administrator stay for the user to turn on
+    /// one by one (each one asks Windows).
+    pub fn admin_tweaks_left(&self) -> usize {
+        self.model.tweaks.iter().filter(|r| r.info.needs_admin && !r.on() && r.unavailable().is_none()).count()
+    }
+
+    pub fn apply_all(&mut self, cx: &mut Context<Self>) {
+        let list: Vec<(&'static str, Option<i64>)> = self
             .model
-            .preset
-            .clone()
+            .tweaks
+            .iter()
+            .filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting())
+            .map(|r| (r.info.id, r.info.range.map(|x| x.3)))
+            .collect();
+        self.apply_list(list, "Every tweak that can be applied now is already on.", cx);
+    }
+
+    fn apply_list(&mut self, list: Vec<(&'static str, Option<i64>)>, nothing: &'static str, cx: &mut Context<Self>) {
+        let todo: Vec<(&'static str, Option<i64>)> = list
             .into_iter()
             .filter(|(id, v)| {
                 let Some(row) = self.model.tweak(id) else { return false };
@@ -460,7 +485,7 @@ impl SenseiApp {
             })
             .collect();
         if todo.is_empty() {
-            self.show_toast(Tone::Good, "Everything in the preset that can be applied now is already on.", cx);
+            self.show_toast(Tone::Good, nothing, cx);
             return;
         }
         let n = todo.len();
@@ -603,10 +628,10 @@ impl SenseiApp {
                         .child(title("Game not linked"))
                         .child(div().text_size(px(T_SMALL)).text_color(t.on_field_muted).child("Steam, Xbox app and Microsoft Store installs all work.")),
                 )
-                .child(Btn::new("link-game", Kind::Secondary).on_dark().label("Link game").render(t, cx.listener(|this, _, _, cx| {
+                .child(chrome::no_drag(Btn::new("link-game", Kind::Secondary).on_dark().label("Link game").render(t, cx.listener(|this, _, _, cx| {
                     this.link_open = true;
                     cx.notify();
-                }))),
+                })))),
         };
         let running = g.running;
         let live: gpui::Hsla = gpui::rgb(0x6FD39B).into();
@@ -644,7 +669,7 @@ impl SenseiApp {
                     .pb(px(14.))
                     .child(left)
                     .child(state)
-                    .child(
+                    .child(chrome::no_drag(
                         Btn::new("play", Kind::Primary)
                             .large()
                             .icon("play-fill")
@@ -652,7 +677,7 @@ impl SenseiApp {
                             .disabled(running || g.dir.is_none() || self.pending > 0)
                             .on_dark()
                             .render(t, cx.listener(|this, _, _, cx| this.play(cx))),
-                    ),
+                    )),
             )
     }
 
@@ -759,6 +784,8 @@ impl Render for SenseiApp {
             Page::Mods => self.render_mods(&t, window, cx),
             Page::Options => self.render_options(&t, window, cx),
             Page::Benchmark => self.render_bench(&t, cx),
+            Page::Slowdowns => self.render_slowdowns(&t, cx),
+            Page::Ping => self.render_ping(&t, cx),
             Page::Cleanup => self.render_cleanup(&t, cx),
             Page::Backup => self.render_backup(&t, cx),
             Page::History => self.render_history(&t, cx),

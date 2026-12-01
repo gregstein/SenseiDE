@@ -76,76 +76,76 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
     vec![
         // ---- Graphics (the game's registry settings) ----
         Box::new(RegNumber {
-            info: info(RENDER_SCALE, "Render scale", "Draws the 3D world at a lower resolution and scales it up; the interface stays sharp. The biggest FPS gain on weak GPUs.", Category::Graphics, Safety::RenderOnly, "frame-corners", "High", false, Some((30, 100, 5, 75))),
+            info: info(RENDER_SCALE, "Render scale", "Set 75% on a laptop or an older graphics card, and 50% if the game still stutters. Keep 100% on a fast PC. The battlefield is drawn smaller and scaled up while menus and text stay sharp: the biggest FPS gain on weak graphics cards.", Category::Graphics, Safety::RenderOnly, "frame-corners", "High", false, Some((30, 100, 5, 75))),
             hive: Hive::CurrentUser, key: GAME_KEY.into(), name: "Game Render Scale".into(),
         }),
         Box::new(RegNumber {
-            info: info(FPS_CAP, "Frame rate cap", "Caps frames per second. Measured: 120 fps used 60% less CPU than uncapped, leaving the main thread free for the simulation in big games. 301 means no cap.", Category::Graphics, Safety::RenderOnly, "gauge", "High", false, Some((30, 301, 1, 60))),
+            info: info(FPS_CAP, "Frame rate cap", "Set 60 fps on a low-end PC. A lower cap leaves more processor time for the game itself, so big late-game battles stay smooth (in our test 120 fps used 60% less CPU than no cap). Go to 120 or more only with a fast PC and a high-refresh monitor. 301 means no cap.", Category::Graphics, Safety::RenderOnly, "gauge", "High", false, Some((30, 301, 1, 60))),
             hive: Hive::CurrentUser, key: GAME_KEY.into(), name: "FrameLimit".into(),
         }),
-        gfx(VSYNC_OFF, "VSync off", "Stops waiting for the monitor's refresh for lower input lag. Keep the frame rate cap on with it, or the game renders uncapped and burns CPU.", "monitor", "Medium", &[("Render Vsync", 0)]),
-        gfx(PARTICLES_OFF, "Particles off", "Hides smoke, dust, sparks and other particle effects. Helps most in big battles.", "sparkle", "High", &[("Particles", 0)]),
-        gfx(WATER_3D_OFF, "3D water off", "Flat water instead of the animated 3D surface. Saves GPU time on water maps.", "drop", "Medium", &[("Render 3D Water", 0)]),
-        gfx(BEACH_WAVES_OFF, "Beach waves off", "Removes the animated waves along shorelines.", "waves", "Low", &[("Beach Waves", 0)]),
-        gfx(POSTFX_OFF, "Post-processing off", "Turns off bloom, fog, vignette, sharpening, color correction, edge blur and distance fog: fewer full-screen passes every frame.", "image", "Medium",
+        gfx(VSYNC_OFF, "VSync off", "Turn on for lower input lag. Keep the frame rate cap at 60 or 120 with it, otherwise the game draws as many frames as it can and burns CPU.", "monitor", "Medium", &[("Render Vsync", 0)]),
+        gfx(PARTICLES_OFF, "Particles off", "Turn on if big fights stutter. Hides smoke, dust, sparks and other particles; units and buildings look the same.", "sparkle", "High", &[("Particles", 0)]),
+        gfx(WATER_3D_OFF, "3D water off", "Turn on if water maps (Islands, Team Islands) run slower than land maps. Water is drawn flat instead of animated in 3D.", "drop", "Medium", &[("Render 3D Water", 0)]),
+        gfx(BEACH_WAVES_OFF, "Beach waves off", "Turn on for a small gain on coastal maps. Removes the animated waves along shorelines.", "waves", "Low", &[("Beach Waves", 0)]),
+        gfx(POSTFX_OFF, "Post-processing off", "Turn on unless you love the look. Removes bloom, fog, vignette, sharpening, color correction and edge blur: fewer full-screen passes every frame and a clearer picture.", "image", "Medium",
             &[("Bloom", 0), ("Fog", 0), ("Vignette", 0), ("Unsharp", 0), ("Color Correction", 0), ("EdgeBlur", 0), ("Distance Fog", 0)]),
-        gfx(STANDARD_SPRITES, "Standard-resolution sprites", "Uses the normal sprites instead of the 2x (UHD) set: far less video and system memory, faster loading.", "stack", "High", &[("Graphics 2x", 0)]),
-        gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Skips edge smoothing, one of the more expensive full-screen passes on integrated GPUs.", "frame-corners", "Medium", &[("AntiAlias", 0)]),
-        gfx(BLOOD_OFF, "Blood off", "No blood effects when units die.", "eye-slash", "Low", &[("Blood", 0)]),
-        gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Silences the game while you are in another window.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
-        gfx(FULLSCREEN, "Exclusive fullscreen", "Fullscreen skips desktop composition, so frame pacing is steadier than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
+        gfx(STANDARD_SPRITES, "Standard-resolution sprites", "Turn on if your PC has 8 GB of RAM or less, or a graphics card with 4 GB or less. Uses the normal sprites instead of the 2x (UHD) set: far less memory and faster loading. On a 1080p screen you will not see a difference.", "stack", "High", &[("Graphics 2x", 0)]),
+        gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing, one of the costlier full-screen passes.", "frame-corners", "Medium", &[("AntiAlias", 0)]),
+        gfx(BLOOD_OFF, "Blood off", "Turn on for a tiny gain, or if you prefer no blood. Units die without blood effects.", "eye-slash", "Low", &[("Blood", 0)]),
+        gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Turn on if you Alt-Tab during games. The game goes quiet while another window is in front.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
+        gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
         Box::new(AopToggle {
-            info: info(GLOW_OFF, "Highlight glow off", "Removes the glow drawn around highlighted and selected objects.", Category::Graphics, Safety::RenderOnly, "sparkle", "Low", false, None),
+            info: info(GLOW_OFF, "Highlight glow off", "Turn on for a small gain. Removes the glow around highlighted and selected objects; selection circles stay.", Category::Graphics, Safety::RenderOnly, "sparkle", "Low", false, None),
             key: "Glow Highlights", on: 0,
         }),
         // ---- System (Windows) ----
         Box::new(ExeString {
-            info: info(GPU_HIGH_PERF, "Use the fast GPU", "Tells Windows to run AoE2 on the high-performance graphics card (laptops and PCs with two GPUs).", Category::System, Safety::SystemOnly, "lightning", "High", false, None),
+            info: info(GPU_HIGH_PERF, "Use the fast GPU", "Turn on if your PC has two graphics chips (most gaming laptops). Windows then runs AoE2 on the fast graphics card instead of the power-saving one.", Category::System, Safety::SystemOnly, "lightning", "High", false, None),
             key: GPU_PREF_KEY.into(), kind: ExeStringKind::GpuPreference,
         }),
         Box::new(ExeString {
-            info: info(FSO_OFF, "Fullscreen optimizations off", "Runs AoE2 in true fullscreen instead of Windows' optimized borderless mode. Can cut input lag and stutter.", Category::System, Safety::SystemOnly, "arrows-in", "Low", false, None),
+            info: info(FSO_OFF, "Fullscreen optimizations off", "Turn on if you notice stutter or input lag in fullscreen. Runs AoE2 in true fullscreen instead of Windows' optimized borderless mode.", Category::System, Safety::SystemOnly, "arrows-in", "Low", false, None),
             key: LAYERS_KEY.into(), kind: ExeStringKind::Layer { flag: "DISABLEDXMAXIMIZEDWINDOWEDMODE", conflicts: &[] },
         }),
         Box::new(ExeString {
-            info: info(DPI_OVERRIDE, "High-DPI scaling override", "Lets the game handle display scaling itself, so Windows does not blur or stretch it on high-DPI screens.", Category::System, Safety::SystemOnly, "cursor", "Low", false, None),
+            info: info(DPI_OVERRIDE, "High-DPI scaling override", "Turn on if the game looks blurry or the wrong size with Windows display scaling above 100%. The game then handles scaling itself.", Category::System, Safety::SystemOnly, "cursor", "Low", false, None),
             key: LAYERS_KEY.into(), kind: ExeStringKind::Layer { flag: "HIGHDPIAWARE", conflicts: &["DPIUNAWARE", "GDIDPISCALING"] },
         }),
         Box::new(RegToggle {
-            info: info(HIGH_PRIORITY_IFEO, "High CPU priority at launch", "Windows starts AoE2 with High priority every time, so background programs get the CPU after the game. Needs administrator. Measured gain is small unless other programs compete for the CPU.", Category::System, Safety::SystemOnly, "rocket", "Low", true, None),
+            info: info(HIGH_PRIORITY_IFEO, "High CPU priority at launch", "Turn on if other programs run while you play. Windows starts AoE2 with High priority every time, so the game gets the processor first. Needs administrator.", Category::System, Safety::SystemOnly, "rocket", "Low", true, None),
             values: vec![RegVal::new(Hive::LocalMachine, IFEO_PERF_KEY, "CpuPriorityClass", RegData::Dword(3))],
         }),
         Box::new(RegToggle {
-            info: info(GAME_DVR_OFF, "Game DVR off", "Turns off Xbox Game Bar background recording, which costs FPS even if you never save a clip.", Category::System, Safety::SystemOnly, "film", "Medium", false, None),
+            info: info(GAME_DVR_OFF, "Game DVR off", "Turn on unless you record clips with Xbox Game Bar. Stops its background recording, which costs FPS even when you never save a clip.", Category::System, Safety::SystemOnly, "film", "Medium", false, None),
             values: vec![
                 RegVal::new(Hive::CurrentUser, r"System\GameConfigStore", "GameDVR_Enabled", RegData::Dword(0)),
                 RegVal::new(Hive::CurrentUser, r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", RegData::Dword(0)),
             ],
         }),
         Box::new(RegToggle {
-            info: info(GAME_MODE_ON, "Windows Game Mode on", "Lets Windows put the game first and hold back updates and background work while you play.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
+            info: info(GAME_MODE_ON, "Windows Game Mode on", "Turn on. Windows puts the game first and holds back updates and background work while you play.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
             values: vec![RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "AutoGameModeEnabled", RegData::Dword(1))],
         }),
         Box::new(SteamOverlay {
-            info: info(STEAM_OVERLAY_OFF, "Steam overlay off for AoE2", "Stops Steam drawing its in-game overlay on top of AoE2, which costs frame time and can cause stutter.", Category::System, Safety::SystemOnly, "stack", "Low", false, None),
+            info: info(STEAM_OVERLAY_OFF, "Steam overlay off for AoE2", "Turn on unless you use Steam chat or the Steam browser in-game. Stops Steam drawing its overlay over AoE2, which costs frame time and can cause stutter.", Category::System, Safety::SystemOnly, "stack", "Low", false, None),
         }),
         Box::new(RegToggle {
-            info: info(GAMEBAR_OFF, "Xbox Game Bar overlay off", "Stops Win+G and the controller button from opening the Game Bar overlay over the game.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
+            info: info(GAMEBAR_OFF, "Xbox Game Bar overlay off", "Turn on unless you use Win+G. Stops the Game Bar overlay opening over the game by accident.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
             values: vec![
                 RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", RegData::Dword(0)),
                 RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "ShowStartupPanel", RegData::Dword(0)),
             ],
         }),
         Box::new(GlobalKv {
-            info: info(WINDOWED_OPT, "Optimizations for windowed games", "Windows 11 presents windowed and borderless games the efficient way: lower latency, fewer dropped frames.", Category::System, Safety::SystemOnly, "frame-corners", "Low", false, None),
+            info: info(WINDOWED_OPT, "Optimizations for windowed games", "Turn on (Windows 11). Windowed and borderless games are shown the efficient way: lower latency and fewer dropped frames.", Category::System, Safety::SystemOnly, "frame-corners", "Low", false, None),
             key: GPU_PREF_KEY.into(), name: "DirectXUserGlobalSettings".into(), item: "SwapEffectUpgradeEnable", value: "1", min_windows_build: Some(22000),
         }),
         Box::new(RegToggle {
-            info: info(HAGS_ON, "Hardware-accelerated GPU scheduling", "Lets the graphics card manage its own memory and work queue, which can lower latency. Takes effect after a restart. Needs administrator.", Category::System, Safety::SystemOnly, "cpu", "Low", true, None),
+            info: info(HAGS_ON, "Hardware-accelerated GPU scheduling", "Turn on with a recent graphics card (NVIDIA GTX 1000, AMD RX 5000 or newer), then restart Windows. The card manages its own work queue, which can lower latency. Needs administrator.", Category::System, Safety::SystemOnly, "cpu", "Low", true, None),
             values: vec![RegVal::new(Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", RegData::Dword(2))],
         }),
         Box::new(RegToggle {
-            info: info(MMCSS_GAMES, "Favour games in the multimedia scheduler", "Gives games higher CPU and GPU priority in Windows' multimedia scheduler and reserves less time for background tasks. Needs administrator.", Category::System, Safety::SystemOnly, "timer", "Low", true, None),
+            info: info(MMCSS_GAMES, "Favour games in the multimedia scheduler", "Turn on to give games more processor and graphics time in Windows' multimedia scheduler, with less held back for background tasks. Needs administrator.", Category::System, Safety::SystemOnly, "timer", "Low", true, None),
             values: vec![
                 RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "GPU Priority", RegData::Dword(8)),
                 RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "Priority", RegData::Dword(6)),
@@ -155,32 +155,32 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
             ],
         }),
         Box::new(RegToggle {
-            info: info(NET_THROTTLE_OFF, "Network throttling off", "Stops Windows limiting network packet processing while audio or video plays. Needs administrator.", Category::System, Safety::SystemOnly, "wind", "Low", true, None),
+            info: info(NET_THROTTLE_OFF, "Network throttling off", "Turn on if music or a video plays while you are in an online game. Windows stops limiting network traffic while media plays. Needs administrator.", Category::System, Safety::SystemOnly, "wind", "Low", true, None),
             values: vec![RegVal::new(Hive::LocalMachine, MMCSS_KEY, "NetworkThrottlingIndex", RegData::Dword(0xFFFF_FFFF))],
         }),
         Box::new(PowerSession {
-            info: info(POWER_SESSION, "High-performance mode while playing", "When AoE2 starts, SenseiDE switches to the Ultimate/High Performance power plan and raises the game's priority, then switches back when it closes.", Category::System, Safety::SystemOnly, "power", "Medium", false, None),
+            info: info(POWER_SESSION, "High-performance mode while playing", "Turn on, especially on laptops. While AoE2 runs, SenseiDE switches to the High performance power plan and raises the game's priority, then switches back when it closes.", Category::System, Safety::SystemOnly, "power", "Medium", false, None),
             root: None,
         }),
         Box::new(WatchFlag {
-            info: info(CALM_BACKGROUND, "Calm background apps while playing", "While AoE2 runs, browsers, launchers, cloud sync and chat apps drop to Below normal priority; they go back when it closes.", Category::System, Safety::SystemOnly, "shield-check", "Medium", false, None),
+            info: info(CALM_BACKGROUND, "Calm background apps while playing", "Turn on if a browser, Discord or a launcher stays open while you play. They drop to Below normal priority while AoE2 runs and go back when it closes.", Category::System, Safety::SystemOnly, "shield-check", "Medium", false, None),
             flag: "calm_background_while_playing", root: None,
         }),
         Box::new(WatchFlag {
-            info: info(FREE_RAM, "Free RAM when the game starts", "When AoE2 starts, other programs hand back memory they are not using, so the game has more room.", Category::System, Safety::SystemOnly, "broom", "Low", false, None),
+            info: info(FREE_RAM, "Free RAM when the game starts", "Turn on if your PC has 8 GB of RAM or less. When AoE2 starts, other programs hand back memory they are not using.", Category::System, Safety::SystemOnly, "broom", "Low", false, None),
             flag: "free_ram_on_start", root: None,
         }),
         Box::new(WatchFlag {
-            info: info(QUIET_NOTIFICATIONS, "Mute notifications while playing", "Windows pop-up notifications are turned off while AoE2 runs and turned back on when it closes.", Category::System, Safety::SystemOnly, "speaker", "Low", false, None),
+            info: info(QUIET_NOTIFICATIONS, "Mute notifications while playing", "Turn on to stop pop-ups over the game. Windows notifications are off while AoE2 runs and come back when it closes.", Category::System, Safety::SystemOnly, "speaker", "Low", false, None),
             flag: "quiet_notifications_while_playing", root: None,
         }),
         // ---- Assets (files in the install) ----
         Box::new(FileReplace {
-            info: info(LIGHT_SPLASH, "Lighter loading splash", "Swaps the 900 KB launcher splash picture for a small one so the game window shows up sooner. The original is backed up.", Category::Assets, Safety::RenderOnly, "stack", "Low", false, None),
+            info: info(LIGHT_SPLASH, "Lighter loading splash", "Turn on for a slightly quicker start. Swaps the 900 KB loading picture for a small one; the original is backed up.", Category::Assets, Safety::RenderOnly, "stack", "Low", false, None),
             rel: SPLASH_REL.into(), bytes: LIGHT_SPLASH_BMP,
         }),
         Box::new(BattleEffects {
-            info: info(BATTLE_EFFECTS_OFF, "Heavy battle effects off", "Turns off the costliest particle effects in fights: fire, smoke, impacts, explosions, muzzle flashes, splashes and ship wakes. Originals are backed up.", Category::Assets, Safety::RenderOnly, "flame", "Medium", false, None),
+            info: info(BATTLE_EFFECTS_OFF, "Heavy battle effects off", "Turn on if large battles drop frames. Turns off the costliest fight effects: fire, smoke, impacts, explosions, muzzle flashes, splashes and ship wakes. Originals are backed up.", Category::Assets, Safety::RenderOnly, "flame", "Medium", false, None),
         }),
     ]
 }

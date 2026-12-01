@@ -15,7 +15,7 @@
 
 - **Clean, flat design:** an indigo navigation column, a seashell page and one vermilion accent for actions. The banner shows the game's own main-menu painting, read from your install at runtime (nothing is bundled).
 - **Finds your game:** Steam and Xbox app / Microsoft Store installs are detected automatically, or link any folder by hand.
-- **Boost:** one-click low-end preset, plus individual tweaks:
+- **Boost:** one-click low-end preset, **Apply all** for every tweak that needs no administrator rights, and individual tweaks. Each one says exactly when to turn it on or what value to pick:
   - frame rate cap (the real `FrameLimit`, measured at 60% less CPU than uncapped)
   - render scale 30–100%
   - UHD sprites off (about −2 GB RAM)
@@ -30,6 +30,8 @@
 - **Launch:** Play button with the launch switches that still work in current builds (`SKIPINTRO`), and an optional write to Steam's launch options.
 - **Mods:** each mod with its thumbnail; search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
 - **Benchmark:** records the game's real frame times while a replay plays (average FPS, slowest 1%, CPU, RAM), saves every run and compares before and after. It reads Windows' graphics event log, so it asks for administrator rights; nothing is injected into the game.
+- **Slowdowns:** what is using your PC right now (processor, memory and disk per app, Windows services by name instead of "Service Host"), what has kept it busy over time, and what to do about each one: browsers, launchers, cloud sync, chat apps, Windows Update, Defender scans and more. Apps of your own can be closed from the list; Windows parts, security, Steam and the game cannot.
+- **Ping:** live ping, jitter and loss to every region AoE2 runs its multiplayer servers in (West Europe, UK West, East US, West US 2, Brazil, Southeast Asia, Korea, India, Australia), and which server to pick in your lobby.
 - **Clean up:** frees the space taken by crash dumps, crash reports, old logs and old replays, with a button to open each folder. Everything goes to the Recycle Bin.
 - **Backup:** saves your hotkeys, game options, campaign progress and mod list (optionally saved games, replays and local mods) to one zip. Restore it after a reinstall, or import it on another PC; your current setup is backed up first, so a restore can be undone.
 - **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.

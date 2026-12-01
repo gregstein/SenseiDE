@@ -56,6 +56,12 @@ pub fn drag_area() -> Div {
     })
 }
 
+/// Wraps a control placed on a drag area so pressing it does not start a window move
+/// (which would swallow the click).
+pub fn no_drag(el: impl IntoElement) -> Div {
+    div().flex_none().on_mouse_down(MouseButton::Left, |_, _: &mut Window, cx| cx.stop_propagation()).child(el)
+}
+
 /// Minimize, maximize and close, 46x36 like native captions, light on the banner.
 pub fn window_controls(t: &Theme) -> Div {
     let ctl = |id: &'static str, glyph: &'static str, close: bool| {

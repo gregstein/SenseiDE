@@ -10,6 +10,7 @@ pub mod rail;
 pub mod row;
 pub mod scrollbar;
 pub mod slider;
+pub mod spark;
 pub mod text_input;
 pub mod toggle;
 pub mod tooltip;

@@ -230,13 +230,13 @@ fn process_user(h: windows_sys::Win32::Foundation::HANDLE) -> Option<Vec<u8>> {
     }
 }
 
-fn own_user() -> Option<Vec<u8>> {
+pub(crate) fn own_user() -> Option<Vec<u8>> {
     process_user(unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() })
 }
 
 /// Open a process of the current user with `access` (+ query rights). None for other users'
 /// or protected processes.
-fn open_own(pid: u32, access: u32, me: &[u8]) -> Option<windows_sys::Win32::Foundation::HANDLE> {
+pub(crate) fn open_own(pid: u32, access: u32, me: &[u8]) -> Option<windows_sys::Win32::Foundation::HANDLE> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
     unsafe {

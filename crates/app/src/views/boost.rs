@@ -39,6 +39,14 @@ impl SenseiApp {
             })
             .count();
         let any_undo = !self.model.history.is_empty();
+        // "Apply all": every tweak that needs no administrator rights.
+        let all_left = self.model.tweaks.iter().filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && r.unavailable().is_none()).count();
+        let admin_left = self.admin_tweaks_left();
+        let apply_all = Btn::new("apply-all", Kind::Secondary)
+            .icon("lightning")
+            .label(if all_left == 0 { "All applied".to_string() } else { format!("Apply all ({all_left})") })
+            .disabled(all_left == 0 || self.pending > 0)
+            .render(t, cx.listener(|this, _, _, cx| this.apply_all(cx)));
 
         // The preset is the one thing most people come for: a large count of what is on,
         // a bar of the same, and the two actions.
@@ -110,11 +118,18 @@ impl SenseiApp {
             .gap(px(24.))
             .child(ui::page_header(
                 "Boost",
-                "Lighter settings for smoother games. Every tweak here is safe for online play, and each one can be undone on its own.",
-                None,
+                "Lighter settings for smoother games. Each tweak says when to turn it on. All are safe for online play and each one can be undone on its own.",
+                Some(apply_all.into_any_element()),
                 t,
             ))
             .child(preset);
+        if all_left == 0 && admin_left > 0 {
+            page = page.child(ui::notice(
+                Tone::Neutral,
+                format!("Everything else is on. {admin_left} more need administrator rights, so they are left for you to turn on one by one below (Windows asks each time)."),
+                t,
+            ));
+        }
 
         if self.model.game.running {
             page = page.child(ui::notice(Tone::Warn, "The game is running. Graphics settings and game files can be changed once it closes; Windows tweaks work now.", t));
