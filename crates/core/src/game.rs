@@ -19,7 +19,7 @@ pub struct GameInstall {
     /// %USERPROFILE%\Games\Age of Empires 2 DE\<steamid64> (the most recently used one).
     pub profile_dir: Option<PathBuf>,
     pub steam_id: Option<String>,
-    /// File version of AoE2DE_s.exe, e.g. "101.103.57257.0". Patches and effect backups key on it.
+    /// File version of AoE2DE_s.exe, e.g. "101.103.57257.0". Effect backups key on it.
     pub build: String,
     /// Steam install folder, for localconfig.vdf (launch options) and starting the game.
     pub steam_dir: Option<PathBuf>,
@@ -227,6 +227,11 @@ pub fn file_version(path: &Path) -> Option<String> {
 
 /// PIDs of running processes with this exe name (case-insensitive). One Toolhelp snapshot.
 pub fn find_processes(exe_name: &str) -> Vec<u32> {
+    processes().into_iter().filter(|(_, n)| n.eq_ignore_ascii_case(exe_name)).map(|(p, _)| p).collect()
+}
+
+/// Every running process as (pid, exe name). One Toolhelp snapshot.
+pub fn processes() -> Vec<(u32, String)> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
     let mut out = Vec::new();
@@ -240,10 +245,7 @@ pub fn find_processes(exe_name: &str) -> Vec<u32> {
         let mut ok = Process32FirstW(snap, &mut pe);
         while ok != 0 {
             let end = pe.szExeFile.iter().position(|&c| c == 0).unwrap_or(pe.szExeFile.len());
-            let name = String::from_utf16_lossy(&pe.szExeFile[..end]);
-            if name.eq_ignore_ascii_case(exe_name) {
-                out.push(pe.th32ProcessID);
-            }
+            out.push((pe.th32ProcessID, String::from_utf16_lossy(&pe.szExeFile[..end])));
             ok = Process32NextW(snap, &mut pe);
         }
         CloseHandle(snap);
@@ -315,6 +317,58 @@ fn resolve_links(path: &Path) -> PathBuf {
             _ => return path.to_path_buf(),
         }
     }
+}
+
+
+/// Xbox app / Microsoft Store installs of AoE2:DE (folders that contain the exe).
+///
+/// Looked up three ways: the package's `PackageRootFolder` in the AppModel repository, the
+/// `.GamingRoot` file the Xbox app writes at the root of each drive it installs to (it names the
+/// library folder, `XboxGames` by default), and the older `ModifiableWindowsApps` location.
+pub fn xbox_installs() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let repo = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+    for name in reg::subkeys(Hive::CurrentUser, repo).unwrap_or_default() {
+        if name.starts_with("Microsoft.MSPhoenix_") {
+            if let Ok(Some(p)) = reg::read_string(Hive::CurrentUser, &format!(r"{repo}\{name}"), "PackageRootFolder") {
+                roots.push(PathBuf::from(p));
+            }
+        }
+    }
+    for letter in b'A'..=b'Z' {
+        let drive = PathBuf::from(format!("{}:\\", letter as char));
+        let lib = std::fs::read(drive.join(".GamingRoot")).ok().and_then(|b| parse_gaming_root(&b)).unwrap_or_else(|| "XboxGames".into());
+        for base in [drive.join(&lib), drive.join(r"Program Files\ModifiableWindowsApps")] {
+            let Ok(rd) = std::fs::read_dir(&base) else { continue };
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                if n.contains("age of empires ii") || n.contains("age of empires 2") {
+                    roots.push(e.path());
+                }
+            }
+        }
+    }
+    let mut out: Vec<PathBuf> = Vec::new();
+    for r in roots {
+        for d in [r.join("Content"), r.clone()] {
+            if d.join(EXE).is_file() && !out.iter().any(|o| o == &d) {
+                out.push(d);
+            }
+        }
+    }
+    out
+}
+
+/// `.GamingRoot`: "RGBX", a u32 count, then UTF-16 NUL-terminated folder names relative to the
+/// drive root. Returns the first name.
+pub fn parse_gaming_root(b: &[u8]) -> Option<String> {
+    if b.len() < 10 || &b[..4] != b"RGBX" {
+        return None;
+    }
+    let units: Vec<u16> = b[8..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let s = String::from_utf16(&units).ok()?;
+    let s = s.trim_start_matches(['\\', '/']).to_string();
+    (!s.is_empty()).then_some(s)
 }
 
 #[cfg(test)]
@@ -393,55 +447,4 @@ mod tests {
         let v = file_version(Path::new(r"C:\Windows\System32\kernel32.dll")).unwrap();
         assert_eq!(v.split('.').count(), 4);
     }
-}
-
-/// Xbox app / Microsoft Store installs of AoE2:DE (folders that contain the exe).
-///
-/// Looked up three ways: the package's `PackageRootFolder` in the AppModel repository, the
-/// `.GamingRoot` file the Xbox app writes at the root of each drive it installs to (it names the
-/// library folder, `XboxGames` by default), and the older `ModifiableWindowsApps` location.
-pub fn xbox_installs() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    let repo = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
-    for name in reg::subkeys(Hive::CurrentUser, repo).unwrap_or_default() {
-        if name.starts_with("Microsoft.MSPhoenix_") {
-            if let Ok(Some(p)) = reg::read_string(Hive::CurrentUser, &format!(r"{repo}\{name}"), "PackageRootFolder") {
-                roots.push(PathBuf::from(p));
-            }
-        }
-    }
-    for letter in b'A'..=b'Z' {
-        let drive = PathBuf::from(format!("{}:\\", letter as char));
-        let lib = std::fs::read(drive.join(".GamingRoot")).ok().and_then(|b| parse_gaming_root(&b)).unwrap_or_else(|| "XboxGames".into());
-        for base in [drive.join(&lib), drive.join(r"Program Files\ModifiableWindowsApps")] {
-            let Ok(rd) = std::fs::read_dir(&base) else { continue };
-            for e in rd.flatten() {
-                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
-                if n.contains("age of empires ii") || n.contains("age of empires 2") {
-                    roots.push(e.path());
-                }
-            }
-        }
-    }
-    let mut out: Vec<PathBuf> = Vec::new();
-    for r in roots {
-        for d in [r.join("Content"), r.clone()] {
-            if d.join(EXE).is_file() && !out.iter().any(|o| o == &d) {
-                out.push(d);
-            }
-        }
-    }
-    out
-}
-
-/// `.GamingRoot`: "RGBX", a u32 count, then UTF-16 NUL-terminated folder names relative to the
-/// drive root. Returns the first name.
-pub fn parse_gaming_root(b: &[u8]) -> Option<String> {
-    if b.len() < 10 || &b[..4] != b"RGBX" {
-        return None;
-    }
-    let units: Vec<u16> = b[8..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
-    let s = String::from_utf16(&units).ok()?;
-    let s = s.trim_start_matches(['\\', '/']).to_string();
-    (!s.is_empty()).then_some(s)
 }

@@ -3,7 +3,7 @@ name = "sensei-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "SenseiDE engine: game detection, reversible tweaks, profile files, mods, patches, benchmark."
+description = "SenseiDE engine: game detection, reversible tweaks, profile files, mods, benchmark."
 
 [dependencies]
 serde.workspace = true

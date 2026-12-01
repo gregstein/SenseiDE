@@ -3,7 +3,7 @@
 //! simulation. This crate is only the UI; all work is done by `sensei-core`.
 //!
 //! `--demo` runs the UI on mock data (no changes to the PC). `--page=<name>` opens a given page
-//! (boost, effects, launch, mods, options, patches, benchmark, history, settings).
+//! (boost, effects, launch, mods, options, benchmark, history, settings).
 //! `--no-game-art` draws the vector template instead of the game's own UI art, and
 //! `--no-game` behaves as if no install was found (the link dialog).
 

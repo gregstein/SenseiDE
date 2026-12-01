@@ -6,7 +6,7 @@
 
 use crate::model::*;
 use anyhow::{bail, Context, Result};
-use sensei_core::{effects, game, launch, mods, patches, profile, tweaks, GameInstall, Journal, Settings, TweakState};
+use sensei_core::{effects, game, launch, mods, profile, tweaks, GameInstall, Journal, Settings, TweakState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -19,7 +19,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Opens the journal and settings, finds the game, removes patches a game update broke.
+    /// Opens the journal and settings and finds the game.
     /// Returns the engine and any startup message for a toast.
     /// `detect = false` skips detection (the `--no-game` flag, to show the link dialog).
     pub fn open(detect: bool) -> Result<(Engine, Option<String>)> {
@@ -31,15 +31,7 @@ impl Engine {
             Err(e) => (None, Some(format!("{e:#}"))),
         };
         let e = Engine { game, journal: Arc::new(Mutex::new(journal)), settings: Arc::new(Mutex::new(settings)), detect_error };
-        let mut note = None;
-        if let Some(g) = &e.game {
-            let mut j = e.journal()?;
-            if let Ok(stale) = patches::auto_revert_stale(g, &mut j) {
-                if !stale.is_empty() {
-                    note = Some(format!("A game update changed patched files, so {} patch(es) were removed.", stale.len()));
-                }
-            }
-        }
+        let note: Option<String> = None;
         Ok((e, note))
     }
 
@@ -200,18 +192,6 @@ impl Engine {
             Err(e) => m.notes.profile = Some(format!("{e:#}")),
         }
 
-        m.patches = patches::builtin()
-            .iter()
-            .map(|p| {
-                let (status, reason) = match patches::status(g, &j, p) {
-                    patches::PatchStatus::NotApplied => (PatchStatus::NotApplied, None),
-                    patches::PatchStatus::Applied => (PatchStatus::Applied, None),
-                    patches::PatchStatus::Stale => (PatchStatus::Outdated, None),
-                    patches::PatchStatus::Unsupported(r) => (PatchStatus::UnsupportedBuild, Some(r)),
-                };
-                PatchRow { id: p.id.clone(), title: p.title.clone(), summary: p.summary.clone(), files: p.files.len(), status, reason }
-            })
-            .collect();
         m
     }
 
@@ -236,7 +216,7 @@ impl Engine {
         j.save()
     }
 
-    /// Undo anything in the journal: a tweak, an effect, a patch, an option, launch options.
+    /// Undo anything in the journal: a tweak, an effect, an option, launch options.
     pub fn revert(&self, id: &str) -> Result<()> {
         if let Some(t) = tweaks::by_id(id) {
             if t.info().needs_admin && !sensei_core::is_elevated() {
@@ -385,25 +365,6 @@ impl Engine {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Patches
-
-    pub fn apply_patch(&self, id: &str) -> Result<()> {
-        let g = self.game()?;
-        let p = patches::builtin().into_iter().find(|p| p.id == id).context("unknown patch")?;
-        let mut j = self.journal()?;
-        patches::apply(g, &mut j, &p)?;
-        j.save()
-    }
-
-    pub fn revert_patch(&self, id: &str) -> Result<()> {
-        let g = self.game()?;
-        let p = patches::builtin().into_iter().find(|p| p.id == id).context("unknown patch")?;
-        let mut j = self.journal()?;
-        patches::revert(g, &mut j, &p)?;
-        j.save()
-    }
-
-    // -----------------------------------------------------------------------------------------
     // Settings
 
     /// Saves (or clears) the manual game folder and detects again. Returns the new engine.
@@ -433,8 +394,6 @@ pub fn revert_in(game: Option<&GameInstall>, j: &mut Journal, id: &str) -> Resul
         t.revert(g, j)
     } else if let Some(file) = id.strip_prefix(effects::TWEAK_PREFIX) {
         effects::restore(g, j, &[file.to_string()])
-    } else if id.starts_with(patches::TWEAK_PREFIX) {
-        patches::revert_entry(g, j, id)
     } else {
         j.restore(id)
     }
@@ -512,8 +471,8 @@ fn history_row(e: &sensei_core::journal::Entry) -> HistoryRow {
     } else if let Some(k) = id.strip_prefix(profile::AOP_TWEAK_PREFIX) {
         let t = profile::AopOption::ALL.iter().find(|o| o.key() == k).map(|o| o.title()).unwrap_or(k);
         (format!("Game option: {t}"), "sliders".into())
-    } else if let Some(p) = id.strip_prefix(patches::TWEAK_PREFIX) {
-        (format!("Patch: {p}"), "wrench".into())
+    } else if let Some(p) = id.strip_prefix("patch/") {
+        (format!("Old patch: {p}"), "wrench".into())
     } else if id == launch::LAUNCH_OPTIONS_TWEAK {
         ("Steam launch options".into(), "rocket".into())
     } else if id == profile::HOTKEYS_TWEAK {

@@ -114,7 +114,6 @@ fn sketch_file(page_title: &str) -> Option<&'static str> {
         "Launch" => "quickplay",
         "Mods" => "editor",
         "Hotkeys & Options" => "learntoplay",
-        "Patches" => "ranked",
         "Benchmark" => "multiplayer",
         "Undo history" => "singleplayer",
         "Settings" => "hostgame",
@@ -503,7 +502,10 @@ pub fn checkbox_face(t: &Theme, checked: bool, disabled: bool, size: f32) -> Div
     if let Some(a) = t.skin.art {
         if let (Some(n), Some(tick)) = (a.check[0].as_ref(), a.tick.as_ref()) {
             let face = if disabled { a.check[2].as_ref().unwrap_or(n) } else { n };
+            // A thin gold rim: the game's plain red square is hard to see on the painted backdrop.
             return base
+                .border_1()
+                .border_color(if disabled { gold().opacity(0.3) } else { gold().opacity(0.75) })
                 .child(fill(face).absolute().inset_0().size_full())
                 .when_some(a.check[1].as_ref().filter(|_| !disabled), |d, h| {
                     d.child(fill(h).absolute().inset_0().size_full().opacity(0.).group_hover("chk", |s| s.opacity(1.)))

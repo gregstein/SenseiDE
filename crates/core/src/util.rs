@@ -63,6 +63,15 @@ pub fn now_string() -> String {
     now.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
 }
 
+/// Windows build number (e.g. 22631), from HKLM CurrentBuildNumber.
+pub fn windows_build() -> Option<u32> {
+    crate::reg::read_string(crate::reg::Hive::LocalMachine, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber")
+        .ok()??
+        .trim()
+        .parse()
+        .ok()
+}
+
 /// NUL-terminated UTF-16.
 pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()

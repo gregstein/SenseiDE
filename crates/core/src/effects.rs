@@ -81,6 +81,44 @@ pub fn list(game: &GameInstall, journal: &mut Journal) -> Result<Vec<Effect>> {
     Ok(out)
 }
 
+/// Atlas files on disk as (file name, size), without touching the journal.
+pub fn atlas_files(game: &GameInstall) -> Result<Vec<(String, u64)>> {
+    let dir = atlas_dir(game);
+    if !dir.is_dir() {
+        bail!("Particle folder not found: {}", dir.display());
+    }
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&dir)? {
+        let e = e?;
+        let file = e.file_name().to_string_lossy().into_owned();
+        if file.to_ascii_lowercase().ends_with(".json") && e.file_type()?.is_file() {
+            out.push((file, e.metadata()?.len()));
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// True for the heavy battle atlases: fire, smoke, impacts, explosions, muzzle flashes,
+/// water splashes, ship wakes and destruction debris.
+pub fn is_battle_effect(file: &str) -> bool {
+    let f = file.to_ascii_lowercase();
+    let Some(stem) = f.strip_suffix(".json") else { return false };
+    stem == "fire"
+        || stem.starts_with("smoke")
+        || stem.starts_with("impact_")
+        || stem.starts_with("explosion")
+        || stem.starts_with("muzzle_")
+        || stem.starts_with("water_splashes")
+        || stem.starts_with("wake_")
+        || stem.contains("destruction")
+}
+
+/// The battle atlases present in this build.
+pub fn battle_effects(game: &GameInstall) -> Result<Vec<(String, u64)>> {
+    Ok(atlas_files(game)?.into_iter().filter(|(f, _)| is_battle_effect(f)).collect())
+}
+
 fn atlas_path(game: &GameInstall, file: &str) -> Result<PathBuf> {
     let ok = !file.is_empty()
         && Path::new(file).file_name().is_some_and(|n| n == file)
@@ -162,6 +200,17 @@ mod tests {
         std::fs::write(a.join("readme.txt"), b"x").unwrap();
         let j = Journal::open(Some(d.path().join("app"))).unwrap();
         (d, g, j)
+    }
+
+    #[test]
+    fn battle_set_matches_real_names() {
+        for f in ["fire.json", "smoke_chimney.json", "impact_dust.json", "impact_trebuchet_fire_atlas.json", "explosion_demo_ships.json",
+            "muzzle_handcannon.json", "water_splashes2x2.json", "water_destruction.json", "wake_front.json"] {
+            assert!(is_battle_effect(f), "{f}");
+        }
+        for f in ["fire_aztec_wonder.json", "blood.json", "relic_glow.json", "waterfall.json", "exploding_bolt.json", "fire.dds", "villager_forage.json"] {
+            assert!(!is_battle_effect(f), "{f}");
+        }
     }
 
     #[test]

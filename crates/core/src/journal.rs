@@ -317,7 +317,7 @@ mod tests {
         let mut j = Journal::open(Some(d.path().join("app"))).unwrap();
         j.remember_file("t", "b1", &f).unwrap();
         let Some(Saved::File { backup: Some(b), .. }) = j.saved_file("t", &f).cloned() else { panic!() };
-        std::fs::write(&b, b"tampered").unwrap();
+        std::fs::write(&b, b"damaged!").unwrap();
         std::fs::write(&f, b"changed").unwrap();
         assert!(j.restore("t").is_err());
         assert!(j.has("t"));

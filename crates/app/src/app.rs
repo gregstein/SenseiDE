@@ -211,6 +211,7 @@ impl SenseiApp {
                         match ev {
                             WatchEvent::GameStarted { .. } | WatchEvent::GameExited { .. } => reload = true,
                             WatchEvent::Error(e) => this.show_toast(Tone::Warn, e, cx),
+                            WatchEvent::RamFreed { mb } if mb > 0 => this.show_toast(Tone::Good, format!("Freed {mb} MB of RAM for the game."), cx),
                             _ => {}
                         }
                     }
@@ -221,6 +222,12 @@ impl SenseiApp {
                         }
                         if st.power_switched_from.is_some() {
                             parts.push("Performance plan");
+                        }
+                        if st.calmed > 0 {
+                            parts.push("Background calmed");
+                        }
+                        if st.notifications_muted {
+                            parts.push("Notifications muted");
                         }
                         parts.join(" · ")
                     });
@@ -413,7 +420,7 @@ impl SenseiApp {
         cx.notify();
     }
 
-    /// Undo one journal entry (tweak, effect, option, patch, launch options).
+    /// Undo one journal entry (tweak, effect, option, launch options).
     pub fn revert_tweak(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.engine.is_some() {
             let id_owned = id.to_string();
@@ -440,6 +447,9 @@ impl SenseiApp {
             .into_iter()
             .filter(|(id, v)| {
                 let Some(row) = self.model.tweak(id) else { return false };
+                if matches!(row.state, TweakState::Unavailable(_)) {
+                    return false;
+                }
                 let done = match (v, &row.state) {
                     (Some(v), TweakState::Value(x)) => *x == *v,
                     (None, TweakState::On) => true,
@@ -737,7 +747,6 @@ impl Render for SenseiApp {
             Page::Launch => self.render_launch(&t, cx),
             Page::Mods => self.render_mods(&t, window, cx),
             Page::Options => self.render_options(&t, window, cx),
-            Page::Patches => self.render_patches(&t, cx),
             Page::Benchmark => self.render_bench(&t, cx),
             Page::History => self.render_history(&t, cx),
             Page::Settings => self.render_settings(&t, window, cx),

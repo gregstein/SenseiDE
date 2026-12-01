@@ -214,13 +214,28 @@ pub(crate) fn set_option_at(path: &Path, build: &str, journal: &mut Journal, opt
     if !(min..=max).contains(&value) {
         bail!("{} must be between {min} and {max}", opt.title());
     }
+    set_key_at(path, build, journal, &format!("{AOP_TWEAK_PREFIX}{}", opt.key()), opt.key(), value)
+}
+
+/// Set any existing .aop record, journaling its original value under `journal_id` once.
+/// Refused while the game runs.
+pub fn set_key(game: &GameInstall, journal: &mut Journal, journal_id: &str, key: &str, value: i64) -> Result<()> {
+    set_key_at(&aop_path(game)?, &game.build, journal, journal_id, key, value)
+}
+
+pub(crate) fn set_key_at(path: &Path, build: &str, journal: &mut Journal, journal_id: &str, key: &str, value: i64) -> Result<()> {
     check_writable(path)?;
     let mut aop = Aop::parse(&read_raw(path)?)?;
-    let Some(original) = aop.get(opt.key()) else { bail!("option \"{}\" not found; start the game once", opt.key()) };
-    let note = AopNote { path: path.to_path_buf(), key: opt.key().into(), original };
-    journal.remember_note(&format!("{AOP_TWEAK_PREFIX}{}", opt.key()), build, AOP_NOTE, &serde_json::to_string(&note)?)?;
-    aop.set(opt.key(), value)?;
+    let Some(original) = aop.get(key) else { bail!("option \"{key}\" not found; start the game once") };
+    let note = AopNote { path: path.to_path_buf(), key: key.into(), original };
+    journal.remember_note(journal_id, build, AOP_NOTE, &serde_json::to_string(&note)?)?;
+    aop.set(key, value)?;
     write_raw(path, &aop.to_bytes())
+}
+
+/// Current value of any record (`None` if absent).
+pub fn get_key(game: &GameInstall, key: &str) -> Result<Option<i64>> {
+    Ok(Aop::parse(&read_raw(&aop_path(game)?)?)?.get(key))
 }
 
 /// Put one option back to what it was before SenseiDE changed it.

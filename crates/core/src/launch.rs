@@ -105,18 +105,19 @@ pub fn localconfig_path(game: &GameInstall) -> Option<PathBuf> {
     Some(game.steam_dir.as_ref()?.join("userdata").join(acct.to_string()).join("config").join("localconfig.vdf"))
 }
 
-/// LaunchOptions for AoE2 in a localconfig.vdf text.
-pub fn get_launch_options(text: &str) -> Result<Option<String>> {
+/// A value under UserLocalConfigStore/Software/Valve/Steam/apps/813780 in localconfig.vdf.
+pub fn get_app_value(text: &str, key: &str) -> Result<Option<String>> {
     let root = vdf::parse(text)?;
     let mut path: Vec<&str> = APP_PATH.to_vec();
     let id = APP_ID.to_string();
     path.push(&id);
-    path.push("LaunchOptions");
+    path.push(key);
     Ok(root.path(&path).and_then(vdf::Value::as_str).map(str::to_string))
 }
 
-/// Return the text with AoE2's LaunchOptions set (None or "" removes it). Everything else is kept.
-pub fn set_launch_options(text: &str, value: Option<&str>) -> Result<String> {
+/// Return the text with that app value set (None or "" removes it), creating missing keys.
+/// Everything else is kept as it was.
+pub fn set_app_value(text: &str, key: &str, value: Option<&str>) -> Result<String> {
     let mut root = vdf::parse(text)?;
     if root.0.is_empty() {
         bail!("localconfig.vdf is empty");
@@ -127,12 +128,56 @@ pub fn set_launch_options(text: &str, value: Option<&str>) -> Result<String> {
     }
     let app = o.obj_mut_or_insert(&APP_ID.to_string());
     match value.filter(|v| !v.is_empty()) {
-        Some(v) => app.set_str("LaunchOptions", v),
+        Some(v) => app.set_str(key, v),
         None => {
-            app.remove("LaunchOptions");
+            app.remove(key);
         }
     }
     Ok(vdf::to_string(&root))
+}
+
+/// LaunchOptions for AoE2 in a localconfig.vdf text.
+pub fn get_launch_options(text: &str) -> Result<Option<String>> {
+    get_app_value(text, "LaunchOptions")
+}
+
+/// Return the text with AoE2's LaunchOptions set (None or "" removes it). Everything else is kept.
+pub fn set_launch_options(text: &str, value: Option<&str>) -> Result<String> {
+    set_app_value(text, "LaunchOptions", value)
+}
+
+pub(crate) const APP_VALUE_NOTE: &str = "steam_app_value";
+
+#[derive(Serialize, Deserialize)]
+struct AppValueNote {
+    path: PathBuf,
+    key: String,
+    original: Option<String>,
+}
+
+/// Set one AoE2 app value in localconfig.vdf, journaling the original under `journal_id`.
+/// Refused while Steam runs (it rewrites the file when it exits).
+pub(crate) fn write_app_value_at(p: &std::path::Path, build: &str, journal: &mut Journal, journal_id: &str, key: &str, value: &str) -> Result<()> {
+    if journal.guard_running && game::is_steam_running() {
+        bail!("Close Steam first: it overwrites this setting when it exits.");
+    }
+    let text = std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?;
+    let note = AppValueNote { path: p.to_path_buf(), key: key.into(), original: get_app_value(&text, key)? };
+    journal.remember_note(journal_id, build, APP_VALUE_NOTE, &serde_json::to_string(&note)?)?;
+    util::write_atomic(p, set_app_value(&text, key, Some(value))?.as_bytes())
+}
+
+/// Journal restore hook for [`write_app_value_at`].
+pub(crate) fn restore_app_value_note(value: &str, check_steam: bool) -> Result<()> {
+    let n: AppValueNote = serde_json::from_str(value)?;
+    if !n.path.is_file() {
+        return Ok(());
+    }
+    if check_steam && game::is_steam_running() {
+        bail!("Close Steam first to restore the original Steam setting.");
+    }
+    let text = std::fs::read_to_string(&n.path)?;
+    util::write_atomic(&n.path, set_app_value(&text, &n.key, n.original.as_deref())?.as_bytes())
 }
 
 pub fn read_launch_options(game: &GameInstall) -> Result<Option<String>> {

@@ -16,7 +16,6 @@ pub mod launch;    // game launch switches (verified to work) and Steam LaunchOp
 pub mod effects;   // particle atlases: list, disable, restore (per game build)
 pub mod profile;   // Player.nfp / AdditionalOptions.aop (raw DEFLATE) + hotkey profiles
 pub mod mods;      // subscribed/local mods: list, export zip, delete to Recycle Bin
-pub mod patches;   // the separate, undoable Patches section (manifest-driven)
 pub mod bench;     // built-in performance tracker runs + result parsing
 pub mod watcher;   // "game session" mode: priority/power plan while AoE2DE runs
 pub mod settings;  // %APPDATA%\SenseiDE\settings.json (switches, game path, theme, watcher)

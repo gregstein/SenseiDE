@@ -22,12 +22,14 @@
   - anti-aliasing, particles, 3D water, beach waves and post-processing off
   - high-performance GPU, fullscreen optimizations off, high-DPI override
   - Game DVR off and Game Mode on
-  - High-performance power plan and priority while you play
+  - highlight glow off, exclusive fullscreen, heavy battle effects (fire, smoke, explosions) off in one click
+  - Steam overlay and Xbox Game Bar overlay off, Windows 11 windowed-game optimizations
+  - hardware-accelerated GPU scheduling, multimedia scheduler tuned for games, network throttling off
+  - while you play: high-performance power plan and priority, background apps calmed, RAM freed at game start, notifications muted (all put back when the game closes)
 - **Effects:** hide individual particle effects (fire, smoke, dust and more). Originals are backed up per game build.
 - **Launch:** Play button with the launch switches that still work in current builds (`SKIPINTRO`), and an optional write to Steam's launch options.
 - **Mods:** search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
 - **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.
-- **Patches:** a separate, undoable section for file patches, which remove themselves when a game update changes their files. None is offered for the current build; [here's why](docs/PERFORMANCE.md).
 - **Undo history:** every change is journaled first. Undo any single change, or everything at once.
 
 Nothing touches the game program or its `.dat`, so SenseiDE never causes version differences or desyncs. The measurements behind each tweak are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
@@ -42,7 +44,7 @@ cargo build --release -p senseide-app
 .\target\release\senseide.exe --demo     # mock data, changes nothing
 ```
 
-`crates/core` is the engine (detection, journal, tweaks, profile files, mods, patches, watcher) with unit tests (`cargo test -p sensei-core`). `crates/app` is the UI. The original C# app (v2.1) is kept in `legacy/`.
+`crates/core` is the engine (detection, journal, tweaks, profile files, mods, play-session watcher) with unit tests (`cargo test -p sensei-core`). `crates/app` is the UI. The original C# app (v2.1) is kept in `legacy/`.
 
 ## Support
 

@@ -21,6 +21,12 @@ pub struct Settings {
     pub high_priority_while_playing: bool,
     /// GUID of the high-performance scheme the watcher switches to.
     pub perf_scheme: Option<String>,
+    /// Watcher: lower known background apps to Below normal while AoE2 runs.
+    pub calm_background_while_playing: bool,
+    /// Watcher: trim other programs' working sets when AoE2 starts.
+    pub free_ram_on_start: bool,
+    /// Watcher: turn off Windows toast notifications while AoE2 runs.
+    pub quiet_notifications_while_playing: bool,
     #[serde(skip)]
     pub root: PathBuf,
 }
@@ -34,12 +40,34 @@ impl Default for Settings {
             power_plan_while_playing: false,
             high_priority_while_playing: false,
             perf_scheme: None,
+            calm_background_while_playing: false,
+            free_ram_on_start: false,
+            quiet_notifications_while_playing: false,
             root: PathBuf::new(),
         }
     }
 }
 
 impl Settings {
+    /// The watcher flag with this name (as used by the "while playing" tweaks).
+    pub fn watch_flag_mut(&mut self, name: &str) -> Option<&mut bool> {
+        Some(match name {
+            "calm_background_while_playing" => &mut self.calm_background_while_playing,
+            "free_ram_on_start" => &mut self.free_ram_on_start,
+            "quiet_notifications_while_playing" => &mut self.quiet_notifications_while_playing,
+            _ => return None,
+        })
+    }
+
+    pub fn watch_flag(&self, name: &str) -> Option<bool> {
+        Some(match name {
+            "calm_background_while_playing" => self.calm_background_while_playing,
+            "free_ram_on_start" => self.free_ram_on_start,
+            "quiet_notifications_while_playing" => self.quiet_notifications_while_playing,
+            _ => return None,
+        })
+    }
+
     /// Load from %APPDATA%\SenseiDE (or `root`, normally `journal.root`). Missing file = defaults.
     pub fn load(root: Option<&Path>) -> Result<Settings> {
         let root = match root {

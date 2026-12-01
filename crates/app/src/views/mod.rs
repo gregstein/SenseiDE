@@ -7,5 +7,4 @@ mod history;
 mod launch;
 mod mods;
 mod options;
-mod patches;
 mod settings;

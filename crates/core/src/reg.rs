@@ -232,6 +232,27 @@ pub fn read_string(hive: Hive, key: &str, name: &str) -> Result<Option<String>> 
     })
 }
 
+
+/// Names of the direct subkeys of `key` (empty when the key does not exist).
+pub fn subkeys(hive: Hive, key: &str) -> Result<Vec<String>> {
+    let Some(k) = open(hive, key, KEY_READ)? else { return Ok(Vec::new()) };
+    let mut out = Vec::new();
+    let mut i = 0u32;
+    loop {
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let rc = unsafe {
+            RegEnumKeyExW(k.0, i, buf.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
+        };
+        if rc != ERROR_SUCCESS {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&buf[..len as usize]));
+        i += 1;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -279,24 +300,4 @@ pub(crate) mod tests {
         assert!(delete_key_if_empty(h, &sub).unwrap());
         assert!(key_exists(h, &format!(r"{}\a", k.0)).unwrap());
     }
-}
-
-/// Names of the direct subkeys of `key` (empty when the key does not exist).
-pub fn subkeys(hive: Hive, key: &str) -> Result<Vec<String>> {
-    let Some(k) = open(hive, key, KEY_READ)? else { return Ok(Vec::new()) };
-    let mut out = Vec::new();
-    let mut i = 0u32;
-    loop {
-        let mut buf = [0u16; 512];
-        let mut len = buf.len() as u32;
-        let rc = unsafe {
-            RegEnumKeyExW(k.0, i, buf.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
-        };
-        if rc != ERROR_SUCCESS {
-            break;
-        }
-        out.push(String::from_utf16_lossy(&buf[..len as usize]));
-        i += 1;
-    }
-    Ok(out)
 }

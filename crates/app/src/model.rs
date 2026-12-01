@@ -14,14 +14,13 @@ pub enum Page {
     Launch,
     Mods,
     Options,
-    Patches,
     Benchmark,
     History,
     Settings,
 }
 
 impl Page {
-    pub const MAIN: [Page; 7] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Patches, Page::Benchmark];
+    pub const MAIN: [Page; 6] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark];
     pub const FOOTER: [Page; 2] = [Page::History, Page::Settings];
 
     pub fn parse(s: &str) -> Option<Page> {
@@ -31,7 +30,6 @@ impl Page {
             "launch" => Page::Launch,
             "mods" => Page::Mods,
             "options" => Page::Options,
-            "patches" => Page::Patches,
             "benchmark" => Page::Benchmark,
             "history" => Page::History,
             "settings" => Page::Settings,
@@ -46,7 +44,6 @@ impl Page {
             Page::Launch => "Launch",
             Page::Mods => "Mods",
             Page::Options => "Hotkeys & Options",
-            Page::Patches => "Patches",
             Page::Benchmark => "Benchmark",
             Page::History => "Undo history",
             Page::Settings => "Settings",
@@ -60,7 +57,6 @@ impl Page {
             Page::Launch => "rocket",
             Page::Mods => "puzzle-piece",
             Page::Options => "keyboard",
-            Page::Patches => "wrench",
             Page::Benchmark => "chart-bar",
             Page::History => "clock-counter-clockwise",
             Page::Settings => "gear",
@@ -242,30 +238,6 @@ pub struct OptionRow {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Patches. Fed by `sensei_core::patches` (manifest-driven, per build, auto-revert on update).
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PatchStatus {
-    NotApplied,
-    Applied,
-    /// A game update changed the target files; the patch was removed.
-    Outdated,
-    /// The manifest does not list this game build.
-    UnsupportedBuild,
-}
-
-#[derive(Clone, Debug)]
-pub struct PatchRow {
-    pub id: String,
-    pub title: String,
-    pub summary: String,
-    pub files: usize,
-    pub status: PatchStatus,
-    /// Why it is unsupported, from core.
-    pub reason: Option<String>,
-}
-
-// ---------------------------------------------------------------------------------------------
 // Benchmark. Fed by `sensei_core::bench` (RUN_PERFORMANCE_TRACKER on a replay, parsed logs).
 
 #[derive(Clone, Debug)]
@@ -341,7 +313,6 @@ pub struct Model {
     pub mods: Vec<ModRow>,
     pub hotkeys: Vec<HotkeyProfile>,
     pub options: Vec<OptionRow>,
-    pub patches: Vec<PatchRow>,
     pub bench: BenchModel,
     pub history: Vec<HistoryRow>,
     pub settings: SettingsModel,
@@ -362,7 +333,6 @@ impl Model {
             mods: vec![],
             hotkeys: vec![],
             options: vec![],
-            patches: vec![],
             bench: BenchModel::default(),
             history: vec![],
             settings: SettingsModel::default(),
@@ -525,21 +495,6 @@ impl Model {
             o("VillagerDoubleClick", "Double-click selects all villagers", 0, 1, false),
             o("Deleting Objects Warnings", "Confirm before deleting a castle or town center", 1, 1, false),
         ];
-        let p = |id: &str, title: &str, summary: &str, files, status: PatchStatus| PatchRow {
-            id: id.into(),
-            title: title.into(),
-            summary: summary.into(),
-            files,
-            status,
-            reason: (status == PatchStatus::UnsupportedBuild).then(|| "Made for game version 101.102.0.0; you have 101.103.57257.0.".into()),
-        };
-        use PatchStatus::*;
-        let patches = vec![
-            p("menu_bg", "Lighter menu background", "Static menu background instead of the animated scene. Less GPU use while in menus.", 2, NotApplied),
-            p("loading_art", "Compressed loading screens", "Smaller loading-screen images; loads a little faster from slow disks.", 14, Applied),
-            p("particle_pack", "Particle atlas pack", "Lighter fire and smoke atlases tuned for 8-player games.", 5, Outdated),
-            p("audio_bank", "Reduced ambient audio bank", "Removes ambience loops from the audio bank.", 1, UnsupportedBuild),
-        ];
         let bench = BenchModel {
             available: true,
             replay: Some("8p_arabia_castle_age.aoe2record".into()),
@@ -584,7 +539,6 @@ impl Model {
             mods,
             hotkeys,
             options,
-            patches,
             bench,
             history,
             settings: SettingsModel {

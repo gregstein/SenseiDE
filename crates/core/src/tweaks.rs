@@ -42,7 +42,22 @@ pub mod ids {
     pub const GAME_MODE_ON: &str = "game_mode_on";
     pub const POWER_SESSION: &str = "power_session";
     pub const LIGHT_SPLASH: &str = "light_splash";
+    pub const GLOW_OFF: &str = "glow_off";
+    pub const FULLSCREEN: &str = "fullscreen";
+    pub const BATTLE_EFFECTS_OFF: &str = "battle_effects_off";
+    pub const STEAM_OVERLAY_OFF: &str = "steam_overlay_off";
+    pub const GAMEBAR_OFF: &str = "gamebar_off";
+    pub const WINDOWED_OPT: &str = "windowed_opt";
+    pub const HAGS_ON: &str = "hags_on";
+    pub const MMCSS_GAMES: &str = "mmcss_games";
+    pub const NET_THROTTLE_OFF: &str = "net_throttle_off";
+    pub const CALM_BACKGROUND: &str = "calm_background";
+    pub const FREE_RAM: &str = "free_ram";
+    pub const QUIET_NOTIFICATIONS: &str = "quiet_notifications";
 }
+
+pub const MMCSS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+pub const MMCSS_GAMES_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
 
 #[allow(clippy::too_many_arguments)]
 fn info(id: TweakId, title: &'static str, summary: &'static str, category: Category, safety: Safety, icon: &'static str, impact: &'static str, needs_admin: bool, range: Option<(i64, i64, i64, i64)>) -> TweakInfo {
@@ -78,6 +93,11 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
         gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Skips edge smoothing, one of the more expensive full-screen passes on integrated GPUs.", "frame-corners", "Medium", &[("AntiAlias", 0)]),
         gfx(BLOOD_OFF, "Blood off", "No blood effects when units die.", "eye-slash", "Low", &[("Blood", 0)]),
         gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Silences the game while you are in another window.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
+        gfx(FULLSCREEN, "Exclusive fullscreen", "Fullscreen skips desktop composition, so frame pacing is steadier than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
+        Box::new(AopToggle {
+            info: info(GLOW_OFF, "Highlight glow off", "Removes the glow drawn around highlighted and selected objects.", Category::Graphics, Safety::RenderOnly, "sparkle", "Low", false, None),
+            key: "Glow Highlights", on: 0,
+        }),
         // ---- System (Windows) ----
         Box::new(ExeString {
             info: info(GPU_HIGH_PERF, "Use the fast GPU", "Tells Windows to run AoE2 on the high-performance graphics card (laptops and PCs with two GPUs).", Category::System, Safety::SystemOnly, "lightning", "High", false, None),
@@ -106,14 +126,61 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
             info: info(GAME_MODE_ON, "Windows Game Mode on", "Lets Windows put the game first and hold back updates and background work while you play.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
             values: vec![RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "AutoGameModeEnabled", RegData::Dword(1))],
         }),
+        Box::new(SteamOverlay {
+            info: info(STEAM_OVERLAY_OFF, "Steam overlay off for AoE2", "Stops Steam drawing its in-game overlay on top of AoE2, which costs frame time and can cause stutter.", Category::System, Safety::SystemOnly, "stack", "Low", false, None),
+        }),
+        Box::new(RegToggle {
+            info: info(GAMEBAR_OFF, "Xbox Game Bar overlay off", "Stops Win+G and the controller button from opening the Game Bar overlay over the game.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
+            values: vec![
+                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", RegData::Dword(0)),
+                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "ShowStartupPanel", RegData::Dword(0)),
+            ],
+        }),
+        Box::new(GlobalKv {
+            info: info(WINDOWED_OPT, "Optimizations for windowed games", "Windows 11 presents windowed and borderless games the efficient way: lower latency, fewer dropped frames.", Category::System, Safety::SystemOnly, "frame-corners", "Low", false, None),
+            key: GPU_PREF_KEY.into(), name: "DirectXUserGlobalSettings".into(), item: "SwapEffectUpgradeEnable", value: "1", min_windows_build: Some(22000),
+        }),
+        Box::new(RegToggle {
+            info: info(HAGS_ON, "Hardware-accelerated GPU scheduling", "Lets the graphics card manage its own memory and work queue, which can lower latency. Takes effect after a restart. Needs administrator.", Category::System, Safety::SystemOnly, "cpu", "Low", true, None),
+            values: vec![RegVal::new(Hive::LocalMachine, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", RegData::Dword(2))],
+        }),
+        Box::new(RegToggle {
+            info: info(MMCSS_GAMES, "Favour games in the multimedia scheduler", "Gives games higher CPU and GPU priority in Windows' multimedia scheduler and reserves less time for background tasks. Needs administrator.", Category::System, Safety::SystemOnly, "timer", "Low", true, None),
+            values: vec![
+                RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "GPU Priority", RegData::Dword(8)),
+                RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "Priority", RegData::Dword(6)),
+                RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "Scheduling Category", RegData::Sz("High".into())),
+                RegVal::new(Hive::LocalMachine, MMCSS_GAMES_KEY, "SFIO Priority", RegData::Sz("High".into())),
+                RegVal::new(Hive::LocalMachine, MMCSS_KEY, "SystemResponsiveness", RegData::Dword(10)),
+            ],
+        }),
+        Box::new(RegToggle {
+            info: info(NET_THROTTLE_OFF, "Network throttling off", "Stops Windows limiting network packet processing while audio or video plays. Needs administrator.", Category::System, Safety::SystemOnly, "wind", "Low", true, None),
+            values: vec![RegVal::new(Hive::LocalMachine, MMCSS_KEY, "NetworkThrottlingIndex", RegData::Dword(0xFFFF_FFFF))],
+        }),
         Box::new(PowerSession {
             info: info(POWER_SESSION, "High-performance mode while playing", "When AoE2 starts, SenseiDE switches to the Ultimate/High Performance power plan and raises the game's priority, then switches back when it closes.", Category::System, Safety::SystemOnly, "power", "Medium", false, None),
             root: None,
+        }),
+        Box::new(WatchFlag {
+            info: info(CALM_BACKGROUND, "Calm background apps while playing", "While AoE2 runs, browsers, launchers, cloud sync and chat apps drop to Below normal priority; they go back when it closes.", Category::System, Safety::SystemOnly, "shield-check", "Medium", false, None),
+            flag: "calm_background_while_playing", root: None,
+        }),
+        Box::new(WatchFlag {
+            info: info(FREE_RAM, "Free RAM when the game starts", "When AoE2 starts, other programs hand back memory they are not using, so the game has more room.", Category::System, Safety::SystemOnly, "broom", "Low", false, None),
+            flag: "free_ram_on_start", root: None,
+        }),
+        Box::new(WatchFlag {
+            info: info(QUIET_NOTIFICATIONS, "Mute notifications while playing", "Windows pop-up notifications are turned off while AoE2 runs and turned back on when it closes.", Category::System, Safety::SystemOnly, "speaker", "Low", false, None),
+            flag: "quiet_notifications_while_playing", root: None,
         }),
         // ---- Assets (files in the install) ----
         Box::new(FileReplace {
             info: info(LIGHT_SPLASH, "Lighter loading splash", "Swaps the 900 KB launcher splash picture for a small one so the game window shows up sooner. The original is backed up.", Category::Assets, Safety::RenderOnly, "stack", "Low", false, None),
             rel: SPLASH_REL.into(), bytes: LIGHT_SPLASH_BMP,
+        }),
+        Box::new(BattleEffects {
+            info: info(BATTLE_EFFECTS_OFF, "Heavy battle effects off", "Turns off the costliest particle effects in fights: fire, smoke, impacts, explosions, muzzle flashes, splashes and ship wakes. Originals are backed up.", Category::Assets, Safety::RenderOnly, "flame", "Medium", false, None),
         }),
     ]
 }
@@ -138,11 +205,18 @@ pub fn low_end_preset() -> Vec<(&'static str, Option<i64>)> {
         (GAME_DVR_OFF, None),
         (GAME_MODE_ON, None),
         (POWER_SESSION, None),
+        (FULLSCREEN, None),
+        (BATTLE_EFFECTS_OFF, None),
+        (GAMEBAR_OFF, None),
+        (WINDOWED_OPT, None),
+        (CALM_BACKGROUND, None),
+        (FREE_RAM, None),
     ]
 }
 
-/// "Undo everything": every known tweak's own revert (newest first), particle atlases and
-/// patches with their stale-backup rules, then a plain journal restore for anything left.
+/// "Undo everything": every known tweak's own revert (newest first), particle atlases with
+/// their stale-backup rules, then a plain journal restore for anything else (including entries
+/// left by older SenseiDE versions).
 pub fn revert_all(game: &GameInstall, journal: &mut Journal) -> Result<()> {
     let tweaks = all();
     let mut errors = Vec::new();
@@ -151,8 +225,6 @@ pub fn revert_all(game: &GameInstall, journal: &mut Journal) -> Result<()> {
             t.revert(game, journal)
         } else if let Some(file) = id.strip_prefix(crate::effects::TWEAK_PREFIX) {
             crate::effects::restore(game, journal, &[file.to_string()])
-        } else if id.starts_with(crate::patches::TWEAK_PREFIX) {
-            crate::patches::revert_entry(game, journal, &id)
         } else {
             journal.restore(&id)
         };
@@ -173,6 +245,15 @@ pub(crate) fn restore_note(root: &Path, guard: bool, _tweak: &str, key: &str, va
     match key {
         crate::launch::LAUNCH_OPTIONS_NOTE => crate::launch::restore_launch_options_note(value, guard),
         crate::profile::AOP_NOTE => crate::profile::restore_option_note(value),
+        crate::launch::APP_VALUE_NOTE => crate::launch::restore_app_value_note(value, guard),
+        WATCH_FLAG_NOTE => {
+            let n: WatchFlagNote = serde_json::from_str(value)?;
+            let mut s = Settings::load(Some(root))?;
+            if let Some(f) = s.watch_flag_mut(&n.flag) {
+                *f = n.prev;
+            }
+            s.save()
+        }
         POWER_NOTE => {
             let n: PowerNote = serde_json::from_str(value)?;
             let mut s = Settings::load(Some(root))?;
@@ -595,6 +676,268 @@ impl Tweak for FileReplace {
     }
 }
 
+// ---- AdditionalOptions.aop toggle -----------------------------------------------------------------
+
+/// One .aop record set to `on`; the original value is journaled under the tweak id.
+pub struct AopToggle {
+    pub info: TweakInfo,
+    pub key: &'static str,
+    pub on: i64,
+}
+
+impl Tweak for AopToggle {
+    fn info(&self) -> TweakInfo { self.info.clone() }
+
+    fn state(&self, game: &GameInstall) -> TweakState {
+        match crate::profile::get_key(game, self.key) {
+            Ok(Some(v)) if v == self.on => TweakState::On,
+            Ok(Some(_)) => TweakState::Off,
+            Ok(None) => TweakState::Unavailable("Start the game once so it creates this option.".into()),
+            Err(e) => TweakState::Unavailable(format!("{e:#}")),
+        }
+    }
+
+    fn apply(&self, game: &GameInstall, journal: &mut Journal, _value: Option<i64>) -> Result<()> {
+        crate::profile::set_key(game, journal, self.info.id, self.key, self.on)
+    }
+
+    fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
+        journal.restore(self.info.id)
+    }
+}
+
+// ---- heavy battle particle atlases -------------------------------------------------------------
+
+const BATTLE_NOTE_PREFIX: &str = "atlas:";
+
+/// Disables [`crate::effects::is_battle_effect`] atlases. Remembers which ones it emptied, so
+/// revert restores only those (not atlases the user turned off on the Effects page).
+pub struct BattleEffects {
+    pub info: TweakInfo,
+}
+
+impl BattleEffects {
+    /// Atlases this tweak emptied (from its journal notes).
+    pub fn disabled_by_tweak(journal: &Journal, id: &str) -> Vec<String> {
+        journal
+            .entry(id)
+            .map(|e| {
+                e.saved
+                    .iter()
+                    .filter_map(|s| match s {
+                        Saved::Note { key, .. } => key.strip_prefix(BATTLE_NOTE_PREFIX).map(str::to_string),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+impl Tweak for BattleEffects {
+    fn info(&self) -> TweakInfo { self.info.clone() }
+
+    fn state(&self, game: &GameInstall) -> TweakState {
+        match crate::effects::battle_effects(game) {
+            Ok(set) if set.is_empty() => TweakState::Unavailable("No battle effect files in this game version.".into()),
+            Ok(set) => {
+                let off = set.iter().filter(|(_, size)| *size == 0).count();
+                if off == set.len() {
+                    TweakState::On
+                } else if off == 0 {
+                    TweakState::Off
+                } else {
+                    TweakState::Partial(format!("{off} of {} effects off", set.len()))
+                }
+            }
+            Err(e) => TweakState::Unavailable(format!("{e:#}")),
+        }
+    }
+
+    fn apply(&self, game: &GameInstall, journal: &mut Journal, _value: Option<i64>) -> Result<()> {
+        game.ensure_closed()?;
+        let id = self.info.id;
+        let todo: Vec<String> = crate::effects::battle_effects(game)?.into_iter().filter(|(_, size)| *size > 0).map(|(f, _)| f).collect();
+        for f in &todo {
+            journal.remember_note(id, &game.build, &format!("{BATTLE_NOTE_PREFIX}{f}"), "")?;
+        }
+        crate::effects::disable(game, journal, &todo)
+    }
+
+    fn revert(&self, game: &GameInstall, journal: &mut Journal) -> Result<()> {
+        let id = self.info.id;
+        if !journal.has(id) {
+            return Ok(());
+        }
+        game.ensure_closed()?;
+        crate::effects::prune_stale(game, journal)?;
+        let names: Vec<String> =
+            Self::disabled_by_tweak(journal, id).into_iter().filter(|f| journal.has(&crate::effects::tweak_id(f))).collect();
+        crate::effects::restore(game, journal, &names)?;
+        journal.forget(id)
+    }
+}
+
+// ---- Steam overlay (localconfig.vdf) --------------------------------------------------------------
+
+pub struct SteamOverlay {
+    pub info: TweakInfo,
+}
+
+impl SteamOverlay {
+    fn path(game: &GameInstall) -> Result<PathBuf> {
+        if game.source != crate::game::Source::Steam {
+            bail!("Only for the Steam version of the game.");
+        }
+        crate::launch::localconfig_path(game).filter(|p| p.is_file()).context("Steam user settings (localconfig.vdf) not found.")
+    }
+}
+
+impl Tweak for SteamOverlay {
+    fn info(&self) -> TweakInfo { self.info.clone() }
+
+    fn state(&self, game: &GameInstall) -> TweakState {
+        let p = match Self::path(game) {
+            Ok(p) => p,
+            Err(e) => return TweakState::Unavailable(format!("{e:#}")),
+        };
+        match std::fs::read_to_string(&p).map_err(anyhow::Error::from).and_then(|t| crate::launch::get_app_value(&t, "OverlayAppEnable")) {
+            Ok(Some(v)) if v == "0" => TweakState::On,
+            Ok(_) => TweakState::Off,
+            Err(e) => TweakState::Unavailable(format!("{e:#}")),
+        }
+    }
+
+    fn apply(&self, game: &GameInstall, journal: &mut Journal, _value: Option<i64>) -> Result<()> {
+        let p = Self::path(game)?;
+        crate::launch::write_app_value_at(&p, &game.build, journal, self.info.id, "OverlayAppEnable", "0")
+    }
+
+    fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
+        journal.restore(self.info.id)
+    }
+}
+
+// ---- one "key=value;" item in a global REG_SZ ---------------------------------------------------
+
+/// Sets one item of a "k=v;k=v;" string value (e.g. DirectXUserGlobalSettings), keeping the
+/// others; revert puts back only that item.
+pub struct GlobalKv {
+    pub info: TweakInfo,
+    pub key: String,
+    pub name: String,
+    pub item: &'static str,
+    pub value: &'static str,
+    /// Unavailable on Windows builds below this.
+    pub min_windows_build: Option<u32>,
+}
+
+impl GlobalKv {
+    fn check_windows(&self) -> Result<()> {
+        if let Some(min) = self.min_windows_build {
+            if util::windows_build().is_none_or(|b| b < min) {
+                bail!("Needs Windows 11.");
+            }
+        }
+        Ok(())
+    }
+    fn read(&self) -> Result<Option<String>> {
+        reg::read_string(Hive::CurrentUser, &self.key, &self.name)
+    }
+    fn write(&self, v: Option<String>) -> Result<()> {
+        match v {
+            Some(s) => reg::write(Hive::CurrentUser, &self.key, &self.name, &RegData::Sz(s)),
+            None => reg::delete_value(Hive::CurrentUser, &self.key, &self.name),
+        }
+    }
+}
+
+impl Tweak for GlobalKv {
+    fn info(&self) -> TweakInfo { self.info.clone() }
+
+    fn state(&self, _game: &GameInstall) -> TweakState {
+        if let Err(e) = self.check_windows() {
+            return TweakState::Unavailable(format!("{e:#}"));
+        }
+        match self.read() {
+            Ok(v) if gpu_pref_get(v.as_deref(), self.item).as_deref() == Some(self.value) => TweakState::On,
+            Ok(_) => TweakState::Off,
+            Err(e) => TweakState::Unavailable(format!("{e:#}")),
+        }
+    }
+
+    fn apply(&self, game: &GameInstall, journal: &mut Journal, _value: Option<i64>) -> Result<()> {
+        self.check_windows()?;
+        journal.remember_reg(self.info.id, &game.build, "HKCU", &self.key, &self.name)?;
+        let cur = self.read()?;
+        self.write(gpu_pref_set(cur.as_deref(), self.item, Some(self.value)))
+    }
+
+    fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
+        let id = self.info.id;
+        let Some(entry) = journal.entry(id) else { return Ok(()) };
+        let original = entry.saved.iter().find_map(|s| match s {
+            Saved::Reg { original, .. } => Some(original.clone()),
+            _ => None,
+        });
+        let Some(original) = original else { return journal.forget(id) };
+        let orig = match original {
+            Some(RegData::Sz(s)) | Some(RegData::ExpandSz(s)) => Some(s),
+            _ => None,
+        };
+        let cur = self.read()?;
+        self.write(gpu_pref_set(cur.as_deref(), self.item, gpu_pref_get(orig.as_deref(), self.item).as_deref()))?;
+        journal.forget(id)
+    }
+}
+
+// ---- "while playing" watcher flags ----------------------------------------------------------------
+
+const WATCH_FLAG_NOTE: &str = "watch_flag";
+
+#[derive(Serialize, Deserialize)]
+struct WatchFlagNote {
+    flag: String,
+    prev: bool,
+}
+
+/// Turns on one watcher option in settings.json (the watcher does the work while the game
+/// runs). After apply/revert, pass the settings to a running watcher (`WatcherHandle::update`).
+pub struct WatchFlag {
+    pub info: TweakInfo,
+    /// Settings field name, see [`Settings::watch_flag_mut`].
+    pub flag: &'static str,
+    /// Settings folder; `None` = %APPDATA%\SenseiDE.
+    pub root: Option<PathBuf>,
+}
+
+impl Tweak for WatchFlag {
+    fn info(&self) -> TweakInfo { self.info.clone() }
+
+    fn state(&self, _game: &GameInstall) -> TweakState {
+        match Settings::load(self.root.as_deref()).map(|s| s.watch_flag(self.flag)) {
+            Ok(Some(true)) => TweakState::On,
+            Ok(_) => TweakState::Off,
+            Err(e) => TweakState::Unavailable(format!("{e:#}")),
+        }
+    }
+
+    fn apply(&self, game: &GameInstall, journal: &mut Journal, _value: Option<i64>) -> Result<()> {
+        let mut s = Settings::load(Some(&journal.root))?;
+        let prev = s.watch_flag(self.flag).context("unknown watcher option")?;
+        let note = WatchFlagNote { flag: self.flag.into(), prev };
+        journal.remember_note(self.info.id, &game.build, WATCH_FLAG_NOTE, &serde_json::to_string(&note)?)?;
+        if let Some(f) = s.watch_flag_mut(self.flag) {
+            *f = true;
+        }
+        s.save()
+    }
+
+    fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
+        journal.restore(self.info.id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -736,5 +1079,127 @@ mod tests {
         }
         assert_eq!(LIGHT_SPLASH_BMP.len(), 153_718);
         assert_eq!(&LIGHT_SPLASH_BMP[..2], b"BM");
+    }
+
+    #[test]
+    fn windowed_opt_string_editing() {
+        let k = TestKey::new("dxglobal");
+        let d = tempfile::tempdir().unwrap();
+        let g = game(d.path());
+        let mut j = Journal::open(Some(d.path().join("app"))).unwrap();
+        let t = GlobalKv { info: test_info("t_kv"), key: k.0.clone(), name: "DirectXUserGlobalSettings".into(), item: "SwapEffectUpgradeEnable", value: "1", min_windows_build: None };
+        let read = || reg::read_string(Hive::CurrentUser, &k.0, "DirectXUserGlobalSettings").unwrap();
+
+        // Absent: apply creates it, revert deletes it.
+        assert_eq!(t.state(&g), TweakState::Off);
+        t.apply(&g, &mut j, None).unwrap();
+        assert_eq!(read().as_deref(), Some("SwapEffectUpgradeEnable=1;"));
+        assert_eq!(t.state(&g), TweakState::On);
+        t.revert(&g, &mut j).unwrap();
+        assert_eq!(read(), None);
+
+        // Existing list: other items are kept, items added meanwhile survive the revert.
+        reg::write(Hive::CurrentUser, &k.0, "DirectXUserGlobalSettings", &RegData::Sz("VRROptimizeEnable=0;SwapEffectUpgradeEnable=0;".into())).unwrap();
+        t.apply(&g, &mut j, None).unwrap();
+        t.apply(&g, &mut j, None).unwrap();
+        assert_eq!(read().as_deref(), Some("VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;"));
+        let cur = read().unwrap();
+        reg::write(Hive::CurrentUser, &k.0, "DirectXUserGlobalSettings", &RegData::Sz(format!("{cur}AutoHDREnable=1;"))).unwrap();
+        t.revert(&g, &mut j).unwrap();
+        assert_eq!(read().as_deref(), Some("VRROptimizeEnable=0;SwapEffectUpgradeEnable=0;AutoHDREnable=1;"));
+        assert!(j.active().is_empty());
+    }
+
+    #[test]
+    fn battle_effects_restore_only_their_own() {
+        let d = tempfile::tempdir().unwrap();
+        let g = game(&d.path().join("game"));
+        let a = crate::effects::atlas_dir(&g);
+        std::fs::create_dir_all(&a).unwrap();
+        for f in ["fire.json", "impact_dust.json", "muzzle_handcannon.json", "blood.json", "relic_glow.json"] {
+            std::fs::write(a.join(f), format!("{{\"{f}\":1}}")).unwrap();
+        }
+        std::fs::write(a.join("wake_front.json"), b"").unwrap(); // already empty, no backup
+        let mut j = Journal::open(Some(d.path().join("app"))).unwrap();
+        let t = BattleEffects { info: test_info("t_battle") };
+        assert!(matches!(t.state(&g), TweakState::Partial(_)));
+
+        // The user turned these off on the Effects page first.
+        crate::effects::disable(&g, &mut j, &["impact_dust.json".into(), "blood.json".into()]).unwrap();
+        t.apply(&g, &mut j, None).unwrap();
+        assert_eq!(t.state(&g), TweakState::On);
+        let mut mine = BattleEffects::disabled_by_tweak(&j, "t_battle");
+        mine.sort();
+        assert_eq!(mine, vec!["fire.json".to_string(), "muzzle_handcannon.json".to_string()]);
+        assert_eq!(std::fs::read(a.join("relic_glow.json")).unwrap(), b"{\"relic_glow.json\":1}");
+
+        t.revert(&g, &mut j).unwrap();
+        assert_eq!(std::fs::read(a.join("fire.json")).unwrap(), b"{\"fire.json\":1}");
+        assert_eq!(std::fs::read(a.join("muzzle_handcannon.json")).unwrap(), b"{\"muzzle_handcannon.json\":1}");
+        assert_eq!(std::fs::read(a.join("impact_dust.json")).unwrap(), b"", "user's own choice stays");
+        assert_eq!(std::fs::read(a.join("blood.json")).unwrap(), b"");
+        assert!(j.has(&crate::effects::tweak_id("impact_dust.json")) && !j.has("t_battle"));
+        assert!(matches!(t.state(&g), TweakState::Partial(_)));
+    }
+
+    #[test]
+    fn steam_overlay_vdf_round_trip() {
+        let cfg = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"813780\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"1\"\n\t\t\t\t\t\t\"OverlayAppEnable\"\t\t\"1\"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("localconfig.vdf");
+        std::fs::write(&p, cfg).unwrap();
+        let mut j = Journal::open(Some(d.path().join("app"))).unwrap();
+        j.guard_running = false; // Steam may be running here; the file is a temp copy.
+        crate::launch::write_app_value_at(&p, "b", &mut j, ids::STEAM_OVERLAY_OFF, "OverlayAppEnable", "0").unwrap();
+        crate::launch::write_app_value_at(&p, "b", &mut j, ids::STEAM_OVERLAY_OFF, "OverlayAppEnable", "0").unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(crate::launch::get_app_value(&text, "OverlayAppEnable").unwrap().as_deref(), Some("0"));
+        assert_eq!(text, cfg.replace("\"OverlayAppEnable\"\t\t\"1\"", "\"OverlayAppEnable\"\t\t\"0\""));
+        j.restore(ids::STEAM_OVERLAY_OFF).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), cfg);
+
+        // Missing keys are created, and removed again on undo.
+        let bare = "\"UserLocalConfigStore\"\n{\n\t\"Broadcast\"\n\t{\n\t}\n}\n";
+        std::fs::write(&p, bare).unwrap();
+        crate::launch::write_app_value_at(&p, "b", &mut j, ids::STEAM_OVERLAY_OFF, "OverlayAppEnable", "0").unwrap();
+        assert_eq!(crate::launch::get_app_value(&std::fs::read_to_string(&p).unwrap(), "OverlayAppEnable").unwrap().as_deref(), Some("0"));
+        j.restore(ids::STEAM_OVERLAY_OFF).unwrap();
+        assert_eq!(crate::launch::get_app_value(&std::fs::read_to_string(&p).unwrap(), "OverlayAppEnable").unwrap(), None);
+
+        // Not offered for non-Steam installs.
+        let t = SteamOverlay { info: test_info("t_overlay") };
+        assert!(matches!(t.state(&game(d.path())), TweakState::Unavailable(_)));
+    }
+
+    #[test]
+    fn watch_flag_and_glow_toggle() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("app");
+        let mut j = Journal::open(Some(root.clone())).unwrap();
+        let mut g = game(d.path());
+        let t = WatchFlag { info: test_info("t_calm"), flag: "calm_background_while_playing", root: Some(root.clone()) };
+        assert_eq!(t.state(&g), TweakState::Off);
+        t.apply(&g, &mut j, None).unwrap();
+        assert_eq!(t.state(&g), TweakState::On);
+        assert!(Settings::load(Some(&root)).unwrap().calm_background_while_playing);
+        j.restore_all().unwrap();
+        assert_eq!(t.state(&g), TweakState::Off);
+
+        let prof = d.path().join("7656").join("profile");
+        std::fs::create_dir_all(&prof).unwrap();
+        let mut raw = Vec::new();
+        for r in ["CheckNumberOfOptions:2", "Glow Highlights:3", "Health Bars:1"] {
+            let mut rec = vec![0u8; crate::profile::AOP_RECORD];
+            rec[..r.len()].copy_from_slice(r.as_bytes());
+            raw.extend(rec);
+        }
+        std::fs::write(prof.join(crate::profile::AOP_FILE), crate::profile::deflate(&raw).unwrap()).unwrap();
+        g.profile_dir = Some(d.path().join("7656"));
+        let glow = AopToggle { info: test_info("t_glow"), key: "Glow Highlights", on: 0 };
+        assert_eq!(glow.state(&g), TweakState::Off);
+        glow.apply(&g, &mut j, None).unwrap();
+        assert_eq!(glow.state(&g), TweakState::On);
+        glow.revert(&g, &mut j).unwrap();
+        assert_eq!(crate::profile::read_raw(&prof.join(crate::profile::AOP_FILE)).unwrap(), raw);
     }
 }
