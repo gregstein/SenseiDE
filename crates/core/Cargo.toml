@@ -32,6 +32,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Performance",
   "Win32_System_SystemInformation",
   "Win32_System_Services",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
 ] }
 
 [dev-dependencies]

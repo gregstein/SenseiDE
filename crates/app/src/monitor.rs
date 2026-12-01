@@ -5,7 +5,7 @@
 use crate::app::SenseiApp;
 use crate::model::Page;
 use gpui::Context;
-use sensei_core::ping::{Pinger, Series, REGIONS};
+use sensei_core::ping::{Link, LinkSampler, Pinger, Series, REGIONS};
 use sensei_core::usage::{AppUsage, Kind, Sampler, System, Tracker};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -25,10 +25,13 @@ pub struct Monitor {
     pub show_all: bool,
     pub ping: Vec<Series>,
     pub ping_paused: bool,
+    /// The network adapter in use and its traffic (read with each ping round).
+    pub link: Option<Link>,
     /// At least one reading has arrived.
     pub ready: bool,
     sampler: Arc<Mutex<Sampler>>,
     pinger: Arc<Mutex<Pinger>>,
+    links: Arc<Mutex<LinkSampler>>,
     last_sample: Option<Instant>,
     sampling: bool,
     pinging: bool,
@@ -46,9 +49,11 @@ impl Monitor {
             show_all: false,
             ping: vec![Series::default(); REGIONS.len()],
             ping_paused: false,
+            link: None,
             ready: false,
             sampler: Arc::new(Mutex::new(Sampler::new())),
             pinger: Arc::new(Mutex::new(Pinger::new())),
+            links: Arc::new(Mutex::new(LinkSampler::default())),
             last_sample: None,
             sampling: false,
             pinging: false,
@@ -131,6 +136,7 @@ impl Monitor {
             }
             s.push((!lost).then_some(v));
         }
+        self.link = Some(Link { name: "Wi-Fi".into(), wifi: true, down: if tick % 6 < 3 { 4_200_000 } else { 90_000 }, up: 40_000 });
         self.ready = true;
     }
 }
@@ -155,6 +161,8 @@ impl SenseiApp {
     fn monitor_tick(&mut self, tick: u32, cx: &mut Context<Self>) {
         let on_usage = self.page == Page::Slowdowns;
         let on_ping = self.page == Page::Ping;
+        // The lag check on the Ping page also needs fresh processor readings.
+        let on_usage = on_usage || on_ping;
         if self.model.demo {
             if on_usage || on_ping {
                 self.monitor.fill_demo(tick);
@@ -198,11 +206,16 @@ impl SenseiApp {
         if on_ping && !self.monitor.ping_paused && !self.monitor.pinging {
             self.monitor.pinging = true;
             let pinger = self.monitor.pinger.clone();
+            let links = self.monitor.links.clone();
             cx.spawn(async move |this, cx| {
-                let got = cx.background_executor().spawn(async move { pinger.lock().map(|mut p| p.round()).ok() }).await;
+                let (got, link) = cx
+                    .background_executor()
+                    .spawn(async move { (pinger.lock().map(|mut p| p.round()).ok(), links.lock().ok().and_then(|mut l| l.sample())) })
+                    .await;
                 let _ = this.update(cx, |this, cx| {
                     let m = &mut this.monitor;
                     m.pinging = false;
+                    m.link = link;
                     if let Some(v) = got {
                         for (s, x) in m.ping.iter_mut().zip(v) {
                             s.push(x);

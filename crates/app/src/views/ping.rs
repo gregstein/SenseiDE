@@ -6,7 +6,8 @@ use crate::app::SenseiApp;
 use crate::theme::{Theme, T_BODY};
 use crate::ui::{self, Btn, Kind, Row, Tone};
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla};
-use sensei_core::ping::{verdict, REGIONS};
+use crate::icons::icon;
+use sensei_core::ping::{lag_check, verdict, LagInput, Level, REGIONS};
 
 /// Bars in each region's line (one minute).
 const SLOTS: usize = 30;
@@ -103,6 +104,57 @@ impl SenseiApp {
             ),
         );
 
+        // "Will I lag?": the best region's ping, stability and loss, the connection, and the PC.
+        let lag_input = LagInput {
+            region: best.map(|(i, avg)| (REGIONS[i].name, avg, m.ping[i].jitter().unwrap_or(0.0), m.ping[i].loss())),
+            link: m.link.clone(),
+            cpu: m.sys.cpu,
+            ram_free: m.sys.ram_total.saturating_sub(m.sys.ram_used),
+            busy_app: m.apps.first().filter(|a| a.cpu >= sensei_core::usage::BUSY_CPU).map(|a| a.name.clone()),
+            no_answer: m.ping.iter().all(|s| s.samples.len() >= 2 && s.samples.iter().all(|x| x.is_none())),
+            game_running: self.model.game.running,
+        };
+        let (level, checks) = lag_check(&lag_input);
+        let look = |l: Level| match l {
+            Level::Good => ("check-circle", t.good),
+            Level::Warn => ("warning", t.warn),
+            Level::Bad => ("warning-circle", t.bad),
+        };
+        let (headline, sub) = match level {
+            Level::Good => ("You should not lag in game", "Everything that causes lag in AoE2 looks fine right now."),
+            Level::Warn => ("Some lag is possible", "One or more things below can make units react late or the game stutter. Each one says what to do."),
+            Level::Bad => ("You will likely lag in game", "Fix the red items below before you play online."),
+        };
+        let mut lag = ui::card(t).p(px(24.)).gap(px(16.)).child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(14.))
+                .child(icon(look(level).0, 32., look(level).1))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().font_family(t.title_font).font_weight(FontWeight::SEMIBOLD).text_size(px(22.)).line_height(px(28.)).child(headline))
+                        .child(div().text_size(px(T_BODY)).line_height(px(20.)).text_color(t.muted).child(sub)),
+                ),
+        );
+        for c in &checks {
+            let (ic, col) = look(c.level);
+            lag = lag.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(12.))
+                    .child(div().pt(px(2.)).child(icon(ic, 18., col)))
+                    .child(div().w(px(120.)).flex_none().text_size(px(T_BODY)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(c.title))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(T_BODY)).line_height(px(22.)).text_color(t.muted).child(c.detail.clone())),
+            );
+        }
+
         let num = |s: String, label: &'static str, hot: bool| {
             div()
                 .flex()
@@ -156,10 +208,11 @@ impl SenseiApp {
             .gap(px(24.))
             .child(ui::page_header(
                 "Ping",
-                "Live ping from your PC to every region AoE2 runs its multiplayer servers in. Pick the lowest one as your lobby's server.",
+                "Will you lag in game? Live ping to every region AoE2 runs its multiplayer servers in, your connection and your PC, checked every 2 seconds.",
                 None,
                 t,
             ))
+            .child(lag)
             .child(hero)
             .child(
                 div()

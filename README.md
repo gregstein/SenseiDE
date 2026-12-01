@@ -22,6 +22,7 @@
   - anti-aliasing, particles, 3D water, beach waves and post-processing off
   - high-performance GPU, fullscreen optimizations off, high-DPI override
   - Game DVR off and Game Mode on
+  - short trees, fog-of-war border off, interface and text smoothing off
   - highlight glow off, exclusive fullscreen, heavy battle effects (fire, smoke, explosions) off in one click
   - Steam overlay and Xbox Game Bar overlay off, Windows 11 windowed-game optimizations
   - hardware-accelerated GPU scheduling, multimedia scheduler tuned for games, network throttling off
@@ -31,7 +32,7 @@
 - **Mods:** each mod with its thumbnail; search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
 - **Benchmark:** records the game's real frame times while a replay plays (average FPS, slowest 1%, CPU, RAM), saves every run and compares before and after. It reads Windows' graphics event log, so it asks for administrator rights; nothing is injected into the game.
 - **Slowdowns:** what is using your PC right now (processor, memory and disk per app, Windows services by name instead of "Service Host"), what has kept it busy over time, and what to do about each one: browsers, launchers, cloud sync, chat apps, Windows Update, Defender scans and more. Apps of your own can be closed from the list; Windows parts, security, Steam and the game cannot.
-- **Ping:** live ping, jitter and loss to every region AoE2 runs its multiplayer servers in (West Europe, UK West, East US, West US 2, Brazil, Southeast Asia, Korea, India, Australia), and which server to pick in your lobby.
+- **Ping:** a "Will you lag in game?" check (ping and stability to your best region, lost packets, Wi-Fi or cable, other traffic on your connection, and whether your PC has room for the game, including the 3 GB of free memory below which AoE2 loads low-detail graphics), plus live ping, jitter and loss to every region AoE2 runs its multiplayer servers in (West Europe, UK West, East US, West US 2, Brazil, Southeast Asia, Korea, India, Australia), and which server to pick in your lobby.
 - **Clean up:** frees the space taken by crash dumps, crash reports, old logs and old replays, with a button to open each folder. Everything goes to the Recycle Bin.
 - **Backup:** saves your hotkeys, game options, campaign progress and mod list (optionally saved games, replays and local mods) to one zip. Restore it after a reinstall, or import it on another PC; your current setup is backed up first, so a restore can be undone.
 - **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.
