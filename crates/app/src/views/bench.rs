@@ -1,11 +1,21 @@
-//! Benchmark: records the running game's real frame times for a fixed time, saves each run,
-//! and compares the newest run with a chosen "before" run (sensei_core::bench).
+//! Benchmark: runs the game's own benchmark for you and keeps its scores
+//! (sensei_core::gamebench), and, for more detail, records the running game's frame times
+//! and compares runs (sensei_core::bench).
 
 use crate::app::SenseiApp;
 use crate::theme::{Theme, T_BODY, T_SMALL};
 use crate::ui::{self, Btn, Kind, Tone};
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, FontWeight, SharedString};
+use sensei_core::gamebench::Stage;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// The game's benchmark while SenseiDE runs it.
+pub struct GameBenchJob {
+    pub stage: Arc<Mutex<Stage>>,
+    pub cancel: Arc<AtomicBool>,
+}
 
 /// Recording lengths offered.
 const LENGTHS: [(u32, &str); 3] = [(30, "30 s"), (60, "1 min"), (120, "2 min")];
@@ -18,6 +28,216 @@ fn short_when(s: &str) -> String {
 }
 
 impl SenseiApp {
+    fn run_game_bench(&mut self, cx: &mut Context<Self>) {
+        if self.game_bench.is_some() || self.pending > 0 {
+            return;
+        }
+        let tweaks_on: Vec<String> = self.model.tweaks.iter().filter(|r| r.on()).map(|r| r.info.title.to_string()).collect();
+        let stage = Arc::new(Mutex::new(Stage::Starting));
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.game_bench = Some(GameBenchJob { stage: stage.clone(), cancel: cancel.clone() });
+        cx.notify();
+        // Redraw while it runs so the step shown stays current.
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            let running = this.update(cx, |this, cx| {
+                cx.notify();
+                this.game_bench.is_some()
+            });
+            if !matches!(running, Ok(true)) {
+                break;
+            }
+        })
+        .detach();
+        let Some(engine) = self.engine.clone() else {
+            // Demo: walk through the steps, then add a score.
+            cx.spawn(async move |this, cx| {
+                for s in [Stage::Loading, Stage::OpeningOptions, Stage::Running] {
+                    cx.background_executor().timer(Duration::from_millis(1500)).await;
+                    *stage.lock().unwrap() = s;
+                    if cancel.load(Ordering::Relaxed) {
+                        break;
+                    }
+                }
+                cx.background_executor().timer(Duration::from_millis(2500)).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.game_bench = None;
+                    if cancel.load(Ordering::Relaxed) {
+                        this.show_toast(Tone::Neutral, "Benchmark stopped.", cx);
+                        return;
+                    }
+                    let score = 1302.4;
+                    this.model.bench.game_scores.push(sensei_core::gamebench::Score { when: sensei_core::util::now_string(), score, tweaks_on });
+                    this.model.bench.game_last = Some(score);
+                    this.show_toast(Tone::Good, format!("Benchmark score: {score:.1}"), cx);
+                });
+            })
+            .detach();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let (r, model) = cx
+                .background_executor()
+                .spawn(async move {
+                    let r = engine.game_bench(tweaks_on, &cancel, |s| {
+                        if let Ok(mut g) = stage.lock() {
+                            *g = s;
+                        }
+                    });
+                    (r, engine.build())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.game_bench = None;
+                this.swap_model(model);
+                match r {
+                    Ok(s) => this.show_toast(Tone::Good, format!("Benchmark score: {:.1}", s.score), cx),
+                    Err(e) => this.show_toast(Tone::Bad, format!("{e:#}"), cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn stop_game_bench(&mut self, cx: &mut Context<Self>) {
+        if let Some(j) = &self.game_bench {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+        cx.notify();
+    }
+
+    /// The game's own benchmark: the latest score, the button, and every score so far.
+    fn render_game_bench(&self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let b = &self.model.bench;
+        let linked = self.model.game.dir.is_some() || self.model.demo;
+        let running = self.game_bench.as_ref().map(|j| *j.stage.lock().unwrap());
+        let stopping = self.game_bench.as_ref().is_some_and(|j| j.cancel.load(Ordering::Relaxed));
+        let latest = b.game_scores.last().map(|s| s.score).or(b.game_last);
+        let prev = if b.game_scores.len() >= 2 { Some(b.game_scores[b.game_scores.len() - 2].score) } else { None };
+        let change_pill = |now: f64, was: f64| {
+            let d = if was > 0. { (now - was) / was * 100. } else { 0. };
+            let tone = if d.abs() < 0.5 { Tone::Neutral } else if d > 0. { Tone::Good } else { Tone::Bad };
+            ui::pill(format!("{}{:.1}%", if d > 0. { "+" } else { "" }, d), tone, t)
+        };
+        let small = |s: &'static str| div().text_size(px(T_SMALL)).text_color(t.muted).child(s).into_any_element();
+
+        let score_block = div()
+            .flex_none()
+            .w(px(170.))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(div().text_size(px(T_SMALL)).text_color(t.muted).child("Latest score"))
+            .child(
+                div()
+                    .font_family(t.title_font)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(44.))
+                    .line_height(px(50.))
+                    .text_color(if latest.is_some() { t.text } else { t.faint })
+                    .child(latest.map(|s| format!("{s:.1}")).unwrap_or_else(|| "-".into())),
+            )
+            .child(match (latest, prev) {
+                (Some(a), Some(p)) => div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(change_pill(a, p))
+                    .child(div().text_size(px(T_SMALL)).text_color(t.muted).child(format!("was {p:.1}")))
+                    .into_any_element(),
+                (Some(_), None) if b.game_scores.is_empty() => small("Saved by the game"),
+                (Some(_), _) => small("Higher is better"),
+                _ => small("Not run yet"),
+            });
+
+        let button = match running {
+            Some(_) => Btn::new("game-bench-stop", Kind::Secondary)
+                .icon("x")
+                .label(if stopping { "Stopping..." } else { "Stop" })
+                .disabled(stopping)
+                .render(t, cx.listener(|this, _, _, cx| this.stop_game_bench(cx)))
+                .into_any_element(),
+            None => Btn::new("game-bench-run", Kind::Primary)
+                .icon("play-fill")
+                .label("Run benchmark")
+                .disabled(!linked || self.pending > 0)
+                .render(t, cx.listener(|this, _, _, cx| this.run_game_bench(cx)))
+                .into_any_element(),
+        };
+        let about = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.))
+            .gap(px(4.))
+            .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Game benchmark"))
+            .child(div().text_size(px(T_BODY)).line_height(px(20.)).text_color(t.muted).child(
+                "Age of Empires II plays its own recorded 8-player battle and scores your PC; ranked games ask for a minimum score. Press Run: SenseiDE starts the game, opens the test for you and saves the score here. It takes about 2 minutes.",
+            ));
+        let mut card = ui::card(t)
+            .p(px(24.))
+            .gap(px(18.))
+            .child(div().flex().flex_row().items_center().gap(px(28.)).child(score_block).child(about).child(div().flex_none().child(button)));
+        if let Some(s) = running {
+            card = card.child(ui::notice(Tone::Accent, if stopping { "Stopping..." } else { s.text() }, t));
+            if s != Stage::Running {
+                card = card.child(small("SenseiDE clicks through the game's menus for you, so the mouse moves on its own for a few seconds."));
+            }
+        }
+
+        let mut out = vec![card.into_any_element()];
+        if !b.game_scores.is_empty() {
+            let scores = &b.game_scores;
+            let mut rows: Vec<AnyElement> = Vec::new();
+            for (i, s) in scores.iter().enumerate().rev() {
+                let change = (i > 0).then(|| change_pill(s.score, scores[i - 1].score).into_any_element());
+                let detail = if s.tweaks_on.is_empty() { "No boosts on".to_string() } else { format!("{} boosts on", s.tweaks_on.len()) };
+                rows.push(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(16.))
+                        .px(px(20.))
+                        .min_h(px(56.))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(t.text).child(short_when(&s.when)))
+                                .child(div().text_size(px(T_SMALL)).text_color(t.muted).truncate().child(detail)),
+                        )
+                        .child(div().flex_none().w(px(90.)).flex().justify_end().children(change))
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(90.))
+                                .flex()
+                                .justify_end()
+                                .text_size(px(T_BODY))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.text)
+                                .child(format!("{:.1}", s.score)),
+                        )
+                        .into_any_element(),
+                );
+            }
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(ui::section_label("Scores", Some(format!("{} run{}", scores.len(), if scores.len() == 1 { "" } else { "s" }).into()), t))
+                    .child(ui::list_card(t, rows))
+                    .into_any_element(),
+            );
+        }
+        out
+    }
+
     fn record_bench(&mut self, cx: &mut Context<Self>) {
         if self.model.bench.recording || self.pending > 0 {
             return;
@@ -122,8 +342,15 @@ impl SenseiApp {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(ui::page_header("Benchmark", "Measure instead of guessing: record the same replay before and after a change, and compare.", None, t))
-            .child(run_card);
+            .child(ui::page_header("Benchmark", "Measure instead of guessing: run the benchmark before and after a change, and compare the scores.", None, t))
+            .children(self.render_game_bench(t, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(ui::section_label("Frame times", Some("More detail, needs administrator rights".into()), t))
+                    .child(run_card),
+            );
         if recording {
             page = page.child(ui::notice(
                 Tone::Accent,
@@ -244,7 +471,7 @@ impl SenseiApp {
             div()
                 .flex()
                 .flex_col()
-                .child(ui::section_label("Saved runs", Some(format!("{} runs", b.runs.len()).into()), t))
+                .child(ui::section_label("Saved runs", Some(format!("{} run{}", b.runs.len(), if b.runs.len() == 1 { "" } else { "s" }).into()), t))
                 .child(if b.runs.is_empty() { ui::notice(Tone::Neutral, "No runs yet. Your first recording appears here.", t) } else { ui::list_card(t, rows) }),
         )
         .into_any_element()

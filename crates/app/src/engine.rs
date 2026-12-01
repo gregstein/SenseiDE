@@ -110,6 +110,8 @@ impl Engine {
             m.bench.runs = store.runs;
             m.bench.baseline = store.baseline;
         }
+        m.bench.game_scores = sensei_core::gamebench::Scores::load().runs;
+        m.bench.game_last = sensei_core::gamebench::last_score();
         let days = self.cleanup_days.load(std::sync::atomic::Ordering::Relaxed);
         m.cleanup = CleanupModel {
             days,
@@ -392,6 +394,26 @@ impl Engine {
         store.runs.push(run.clone());
         store.save()?;
         Ok(run)
+    }
+
+    /// Runs the game's own benchmark (starting the game if needed) and saves the score.
+    pub fn game_bench(
+        &self,
+        tweaks_on: Vec<String>,
+        cancel: &std::sync::atomic::AtomicBool,
+        stage: impl FnMut(sensei_core::gamebench::Stage),
+    ) -> Result<sensei_core::gamebench::Score> {
+        use sensei_core::gamebench;
+        let game = self.game()?;
+        let mut switches = self.settings().switches.clone();
+        if !switches.iter().any(|s| s.eq_ignore_ascii_case("SKIPINTRO")) {
+            switches.push("SKIPINTRO".into());
+        }
+        let score = gamebench::run(game, || launch::play(game, &switches), cancel, stage)?;
+        let s = gamebench::Score { when: sensei_core::util::now_string(), score, tweaks_on };
+        let mut all = gamebench::Scores::load();
+        all.add(s.clone())?;
+        Ok(s)
     }
 
     pub fn bench_set_baseline(&self, id: &str) -> Result<()> {

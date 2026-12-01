@@ -5,7 +5,7 @@
 //! with mock data so the UI can be worked on before the engine lands. Each type says which
 //! sensei-core module is expected to feed it.
 
-use sensei_core::{Category, Safety, TweakInfo, TweakState};
+use sensei_core::{Safety, TweakInfo, TweakState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -147,10 +147,6 @@ impl TweakRow {
         matches!(self.info.safety, Safety::RenderOnly | Safety::SystemOnly)
     }
 }
-
-/// Order and headings of the Boost groups.
-pub const BOOST_GROUPS: [(Category, &str); 3] =
-    [(Category::Graphics, "Graphics"), (Category::System, "System"), (Category::Assets, "Assets")];
 
 // ---------------------------------------------------------------------------------------------
 // Effects. Fed by `sensei_core::effects` (list particle atlases, disable, restore per build).
@@ -332,7 +328,13 @@ pub struct BenchModel {
     pub runs: Vec<BenchRun>,
     /// Run id used as "before" in the comparison.
     pub baseline: Option<String>,
+    /// Scores from the game's own benchmark, newest last.
+    pub game_scores: Vec<GameScore>,
+    /// The score the game has stored (also set when it was run from the game itself).
+    pub game_last: Option<f64>,
 }
+
+pub use sensei_core::gamebench::Score as GameScore;
 
 impl BenchModel {
     pub fn baseline_run(&self) -> Option<&BenchRun> {
@@ -572,6 +574,11 @@ impl Model {
                 run("c", "Recommended preset", "2026-11-29T18:02", 89.3, 58.0, 71.0, 2240.),
             ],
             baseline: Some("a".into()),
+            game_scores: vec![
+                GameScore { when: "2026-11-28T21:10:00+01:00".into(), score: 1048.6, tweaks_on: vec![] },
+                GameScore { when: "2026-11-29T18:05:00+01:00".into(), score: 1238.7, tweaks_on: vec!["Frame rate cap".into(), "Render scale".into(), "Anti-aliasing off".into()] },
+            ],
+            game_last: Some(1238.7),
         };
         let h = |tweak: &str, title: &str, icon: &str, when: &str, changes: &[&str]| HistoryRow {
             tweak: tweak.into(),

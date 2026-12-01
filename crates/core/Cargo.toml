@@ -34,6 +34,18 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Services",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_Xps",
+  "Win32_UI_Input_KeyboardAndMouse",
+] }
+# Windows' built-in text recognition, to find buttons in the game's menus (Benchmark).
+windows = { version = "0.61", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
+  "Win32_System_WinRT",
 ] }
 
 [dev-dependencies]

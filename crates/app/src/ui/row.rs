@@ -44,26 +44,6 @@ impl Row {
         );
         self
     }
-    /// Impact after the title: "High impact" on a sunset tint, other levels in plain text.
-    pub fn impact(self, word: &str, t: &Theme) -> Self {
-        if word.is_empty() {
-            return self;
-        }
-        let high = word.eq_ignore_ascii_case("high");
-        let w = div()
-            .flex_none()
-            .h(px(20.))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .rounded(px(10.))
-            .when(high, |d| d.bg(t.sun.opacity(0.28)).text_color(t.text))
-            .when(!high, |d| d.text_color(t.muted))
-            .text_size(px(12.))
-            .font_weight(FontWeight::MEDIUM)
-            .child(format!("{word} impact"));
-        self.title_extra(w)
-    }
     pub fn lead(mut self, el: impl IntoElement) -> Self {
         self.lead = Some(el.into_any_element());
         self

@@ -4001,6 +4001,7 @@ dependencies = [
  "tempfile",
  "time",
  "walkdir",
+ "windows",
  "windows-sys 0.59.0",
  "zip",
 ]

@@ -61,6 +61,8 @@ pub struct SenseiApp {
     pub page_scroll: gpui::ScrollHandle,
     /// Live readings for the Slowdowns and Ping pages.
     pub monitor: crate::monitor::Monitor,
+    /// The game's own benchmark while SenseiDE runs it.
+    pub game_bench: Option<crate::views::bench::GameBenchJob>,
     _subs: Vec<Subscription>,
 }
 
@@ -90,6 +92,7 @@ impl SenseiApp {
             link_open: false,
             page_scroll: gpui::ScrollHandle::new(),
             monitor: crate::monitor::Monitor::new(demo),
+            game_bench: None,
             _subs: subs,
         };
         Self::start_monitor(cx);
@@ -265,7 +268,7 @@ impl SenseiApp {
     }
 
     /// Replaces the model with a fresh one from the engine, keeping UI-only state (selections).
-    fn swap_model(&mut self, mut m: Model) {
+    pub(crate) fn swap_model(&mut self, mut m: Model) {
         for r in &mut m.mods {
             r.selected = self.model.mods.iter().any(|o| o.id == r.id && o.selected);
         }
