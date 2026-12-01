@@ -14,6 +14,7 @@ mod icons;
 mod model;
 mod skin;
 mod theme;
+mod thumbs;
 mod ui;
 mod views;
 

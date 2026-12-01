@@ -6,7 +6,7 @@
 
 use crate::model::*;
 use anyhow::{bail, Context, Result};
-use sensei_core::{effects, game, launch, mods, profile, tweaks, GameInstall, Journal, Settings, TweakState};
+use sensei_core::{cleanup, effects, game, launch, mods, profile, tweaks, GameInstall, Journal, Settings, TweakState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +16,8 @@ pub struct Engine {
     journal: Arc<Mutex<Journal>>,
     settings: Arc<Mutex<Settings>>,
     detect_error: Option<String>,
+    /// Clean up: replays older than this many days are offered.
+    cleanup_days: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl Engine {
@@ -30,7 +32,7 @@ impl Engine {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(format!("{e:#}"))),
         };
-        let e = Engine { game, journal: Arc::new(Mutex::new(journal)), settings: Arc::new(Mutex::new(settings)), detect_error };
+        let e = Engine { game, journal: Arc::new(Mutex::new(journal)), settings: Arc::new(Mutex::new(settings)), detect_error, cleanup_days: Arc::new(90.into()) };
         let note: Option<String> = None;
         Ok((e, note))
     }
@@ -78,7 +80,24 @@ impl Engine {
             candidates: GameInstall::candidates().into_iter().map(|(s, p)| (s.label().to_string(), p.display().to_string())).collect(),
         };
         m.preset = tweaks::low_end_preset();
-        m.bench.available = false;
+        if let Ok(store) = sensei_core::bench::BenchStore::load() {
+            m.bench.runs = store.runs;
+            m.bench.baseline = store.baseline;
+        }
+        let days = self.cleanup_days.load(std::sync::atomic::Ordering::Relaxed);
+        m.cleanup = CleanupModel {
+            days,
+            groups: self
+                .game
+                .as_ref()
+                .map(|g| {
+                    cleanup::scan(g, days)
+                        .into_iter()
+                        .map(|x| CleanGroup { kind: x.kind, count: x.items.len(), bytes: x.bytes, items: x.items.iter().map(|p| p.display().to_string()).collect() })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
 
         let Ok(mut j) = self.journal() else { return m };
         let active = j.active();
@@ -155,6 +174,8 @@ impl Engine {
                         size: x.size,
                         source: if x.kind == mods::ModKind::Subscribed { ModSource::Subscribed } else { ModSource::Local },
                         selected: false,
+                        thumb: crate::thumbs::for_mod(&x.path),
+                        enabled: x.enabled,
                     })
                     .collect()
             }
@@ -317,6 +338,66 @@ impl Engine {
         mods::export(&self.mods_by_path(paths)?, zip)
     }
 
+    /// Records the running game for `seconds` once its window is in front. Tries without
+    /// admin first; Windows only lets administrators read the graphics event log, so it then
+    /// asks (UAC) and records from an elevated copy of SenseiDE. The run is saved.
+    pub fn bench_capture(&self, seconds: u32, label: String, tweaks_on: Vec<String>) -> Result<BenchRun> {
+        use sensei_core::bench;
+        let opts = bench::CaptureOptions { seconds, wait_for_focus_secs: BENCH_FOCUS_WAIT };
+        let mut run = match bench::capture(&opts) {
+            Ok(r) => r,
+            Err(e) if bench::is_needs_admin(&e) => {
+                let out = std::env::temp_dir().join(format!("senseide-bench-{}.json", std::process::id()));
+                let _ = std::fs::remove_file(&out);
+                run_elevated(&["--bench".into(), seconds.to_string(), out.display().to_string()])?;
+                let r = bench::read_result_file(&out);
+                let _ = std::fs::remove_file(&out);
+                r?
+            }
+            Err(e) => return Err(e),
+        };
+        run.label = label;
+        run.build = self.game.as_ref().map(|g| g.build.clone()).unwrap_or_default();
+        run.tweaks_on = tweaks_on;
+        let mut store = bench::BenchStore::load()?;
+        if store.baseline.is_none() {
+            store.baseline = Some(run.id.clone());
+        }
+        store.runs.push(run.clone());
+        store.save()?;
+        Ok(run)
+    }
+
+    pub fn bench_set_baseline(&self, id: &str) -> Result<()> {
+        let mut store = sensei_core::bench::BenchStore::load()?;
+        store.baseline = Some(id.to_string());
+        store.save()
+    }
+
+    pub fn bench_delete(&self, id: &str) -> Result<()> {
+        let mut store = sensei_core::bench::BenchStore::load()?;
+        store.runs.retain(|r| r.id != id);
+        if store.baseline.as_deref() == Some(id) {
+            store.baseline = store.runs.first().map(|r| r.id.clone());
+        }
+        store.save()
+    }
+
+    pub fn set_cleanup_days(&self, days: u32) {
+        self.cleanup_days.store(days, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Moves the given items to the Recycle Bin, but only those a fresh scan still finds (so a
+    /// stale list can never remove anything else). Returns how many items were moved.
+    pub fn clean(&self, items: &[String]) -> Result<usize> {
+        let g = self.game()?;
+        let days = self.cleanup_days.load(std::sync::atomic::Ordering::Relaxed);
+        let fresh: std::collections::HashSet<PathBuf> = cleanup::scan(g, days).into_iter().flat_map(|x| x.items).collect();
+        let pick: Vec<PathBuf> = items.iter().map(PathBuf::from).filter(|p| fresh.contains(p)).collect();
+        cleanup::clean(&pick)?;
+        Ok(pick.len())
+    }
+
     pub fn delete_mods(&self, paths: &[String]) -> Result<()> {
         mods::delete(self.game()?, &self.mods_by_path(paths)?)
     }
@@ -383,7 +464,7 @@ impl Engine {
             Ok(g) => (Some(g), None),
             Err(e) => (None, Some(format!("{e:#}"))),
         };
-        Ok(Engine { game, journal: self.journal.clone(), settings: self.settings.clone(), detect_error })
+        Ok(Engine { game, journal: self.journal.clone(), settings: self.settings.clone(), detect_error, cleanup_days: self.cleanup_days.clone() })
     }
 }
 
@@ -401,8 +482,18 @@ pub fn revert_in(game: Option<&GameInstall>, j: &mut Journal, id: &str) -> Resul
 
 /// `senseide.exe --apply <id> [value]` / `--revert <id>`, run elevated by [`run_elevated`].
 /// No window; exit code 0 on success, 1 on failure (message on stderr).
+/// How long a benchmark waits for the game window to come to the front.
+const BENCH_FOCUS_WAIT: u32 = 120;
+
 pub fn cli(args: &[String]) -> Option<i32> {
     let mode = args.get(1)?.as_str();
+    if mode == "--bench" {
+        // Elevated benchmark helper: record, write the result (or the error) to the file.
+        let seconds = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(60);
+        let out = PathBuf::from(args.get(3)?);
+        let opts = sensei_core::bench::CaptureOptions { seconds, wait_for_focus_secs: BENCH_FOCUS_WAIT };
+        return Some(if sensei_core::bench::capture_to_file(&opts, &out).is_ok() { 0 } else { 1 });
+    }
     if mode != "--apply" && mode != "--revert" {
         return None;
     }

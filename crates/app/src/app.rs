@@ -57,6 +57,8 @@ pub struct SenseiApp {
     art_for: Option<PathBuf>,
     /// The "Link Age of Empires II: DE" dialog is open.
     pub link_open: bool,
+    /// Scroll position of the current page (reset when the page changes).
+    pub page_scroll: gpui::ScrollHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -84,6 +86,7 @@ impl SenseiApp {
             flags,
             art_for: None,
             link_open: false,
+            page_scroll: gpui::ScrollHandle::new(),
             _subs: subs,
         };
         if demo {
@@ -259,7 +262,7 @@ impl SenseiApp {
             r.selected = self.model.effects.iter().any(|o| o.id == r.id && o.selected);
         }
         m.session = self.model.session.take();
-        m.bench.results = std::mem::take(&mut self.model.bench.results);
+        m.bench.seconds = self.model.bench.seconds;
         self.model = m;
     }
 
@@ -309,6 +312,7 @@ impl SenseiApp {
         if self.page != page {
             self.page = page;
             self.confirm_delete = false;
+            self.page_scroll = gpui::ScrollHandle::new();
             cx.notify();
         }
     }
@@ -754,6 +758,7 @@ impl Render for SenseiApp {
             Page::Mods => self.render_mods(&t, window, cx),
             Page::Options => self.render_options(&t, window, cx),
             Page::Benchmark => self.render_bench(&t, cx),
+            Page::Cleanup => self.render_cleanup(&t, cx),
             Page::History => self.render_history(&t, cx),
             Page::Settings => self.render_settings(&t, window, cx),
         };
@@ -766,11 +771,18 @@ impl Render for SenseiApp {
             .child(self.render_banner(&t, cx))
             .child(
                 div()
-                    .id(SharedString::from(format!("page-{:?}", self.page)))
+                    .relative()
                     .flex_1()
                     .min_h(px(0.))
-                    .overflow_y_scroll()
-                    .child(div().flex().flex_col().gap(px(28.)).px(px(36.)).pt(px(28.)).pb(px(36.)).child(page)),
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("page-{:?}", self.page)))
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.page_scroll)
+                            .child(div().flex().flex_col().gap(px(28.)).px(px(36.)).pt(px(28.)).pb(px(36.)).child(page)),
+                    )
+                    .children(ui::scrollbar(SharedString::from(format!("bar-{:?}", self.page)), &self.page_scroll, &t)),
             );
         div()
             .key_context("SenseiDE")

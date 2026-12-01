@@ -7,6 +7,10 @@ use crate::theme::{Theme, T_SMALL};
 use crate::ui::{self, Btn, Kind, Row, Tone};
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 
+/// Thumbnail slot in the list (16:9).
+const THUMB_W: f32 = 112.;
+const THUMB_H: f32 = 63.;
+
 impl SenseiApp {
     fn visible_mods(&self, cx: &gpui::App) -> Vec<usize> {
         let q = self.mod_search.read(cx).text().to_lowercase();
@@ -103,7 +107,7 @@ impl SenseiApp {
             .flex_row()
             .items_center()
             .gap(px(16.))
-            .px(px(16.))
+            .px(px(20.))
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
@@ -116,6 +120,7 @@ impl SenseiApp {
                 }
                 cx.notify();
             })))
+            .child(div().w(px(THUMB_W)))
             .child(div().flex_1().child("Name"))
             .child(div().w(px(96.)).flex().justify_end().child("Source"))
             .child(div().w(px(80.)).flex().justify_end().child("Size"));
@@ -123,14 +128,36 @@ impl SenseiApp {
         let mut rows: Vec<AnyElement> = vec![header.into_any_element()];
         for i in visible.iter().copied() {
             let m = &self.model.mods[i];
+            let thumb: AnyElement = match &m.thumb {
+                Some(p) => gpui::img(p.clone()).w(px(THUMB_W)).h(px(THUMB_H)).rounded(px(4.)).object_fit(gpui::ObjectFit::Cover).into_any_element(),
+                None => div()
+                    .w(px(THUMB_W))
+                    .h(px(THUMB_H))
+                    .rounded(px(4.))
+                    .bg(t.raised)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(crate::icons::icon("puzzle-piece", 22., t.faint))
+                    .into_any_element(),
+            };
+            let off = m.enabled == Some(false);
+            let lead = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(16.))
+                .child(ui::checkbox(SharedString::from(format!("mod-{}", m.id)), m.selected, t, cx.listener(move |this, _, _, cx| {
+                    this.model.mods[i].selected = !this.model.mods[i].selected;
+                    cx.notify();
+                })))
+                .child(div().flex_none().when(off, |d| d.opacity(0.5)).child(thumb));
+            let mut row = Row::new(m.name.clone()).lead(lead).summary(if m.author.is_empty() { "Unknown author".to_string() } else { format!("by {}", m.author) });
+            if off {
+                row = row.title_extra(ui::pill("Off in game", Tone::Neutral, t));
+            }
             rows.push(
-                Row::new(m.name.clone())
-                    .lead(ui::checkbox(SharedString::from(format!("mod-{}", m.id)), m.selected, t, cx.listener(move |this, _, _, cx| {
-                        this.model.mods[i].selected = !this.model.mods[i].selected;
-                        cx.notify();
-                    })))
-                    .summary(format!("by {}", m.author))
-                    .meta(96., vec![ui::pill(if m.source == ModSource::Subscribed { "Subscribed" } else { "Local" }, Tone::Neutral, t).into_any_element()])
+                row.meta(96., vec![ui::pill(if m.source == ModSource::Subscribed { "Subscribed" } else { "Local" }, Tone::Neutral, t).into_any_element()])
                     .control(80., div().text_size(px(T_SMALL)).text_color(t.muted).child(format_size(m.size)))
                     .render(t)
                     .into_any_element(),

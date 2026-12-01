@@ -68,19 +68,32 @@ impl SenseiApp {
             );
 
         let total: u64 = self.model.effects.iter().map(|e| e.size).sum();
+        let selectable = self.model.effects.iter().filter(|e| e.enabled).count();
+        let all_selected = selectable > 0 && selected == selectable;
+        let select_all: AnyElement = if selectable > 0 && !locked {
+            ui::checkbox("fx-all", all_selected, t, cx.listener(move |this, _, _, cx| {
+                for e in this.model.effects.iter_mut().filter(|e| e.enabled) {
+                    e.selected = !all_selected;
+                }
+                cx.notify();
+            }))
+            .into_any_element()
+        } else {
+            div().w(px(18.)).into_any_element()
+        };
         let header = div()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(16.))
-            .px(px(16.))
+            .px(px(20.))
             .h(px(40.))
             .bg(t.raised.opacity(0.5))
             .text_size(px(T_SMALL))
             .font_family(t.title_font).font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(t.muted)
-            .child(div().w(px(16.)))
-            .child(div().flex_1().child("Effect"))
+            .child(select_all)
+            .child(div().flex_1().child(if selected > 0 { format!("Effect ({selected} selected)") } else { "Effect".to_string() }))
             .child(div().w(px(80.)).flex().justify_end().child("Size"))
             .child(div().w(px(72.)).flex().justify_end().child("State"))
             .child(div().w(px(28.)));
@@ -102,7 +115,7 @@ impl SenseiApp {
                 }))
                 .into_any_element()
             } else {
-                div().w(px(16.)).into_any_element()
+                div().w(px(18.)).into_any_element()
             };
             let mut r = Row::new(e.name.clone()).lead(lead).summary(e.files.clone());
             if !e.impact.is_empty() {

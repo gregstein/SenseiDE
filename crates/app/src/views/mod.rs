@@ -1,6 +1,7 @@
 //! One file per page; each adds a `render_*` method to [`crate::app::SenseiApp`].
 
 mod bench;
+mod cleanup;
 mod boost;
 mod effects;
 mod history;

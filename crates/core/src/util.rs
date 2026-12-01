@@ -136,7 +136,7 @@ pub(crate) fn safe_component(s: &str) -> String {
 }
 
 /// Total size of a file or folder tree.
-pub(crate) fn tree_size(path: &Path) -> u64 {
+pub fn tree_size(path: &Path) -> u64 {
     walkdir::WalkDir::new(path)
         .into_iter()
         .filter_map(|e| e.ok())

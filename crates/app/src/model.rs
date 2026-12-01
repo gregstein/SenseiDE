@@ -15,12 +15,13 @@ pub enum Page {
     Mods,
     Options,
     Benchmark,
+    Cleanup,
     History,
     Settings,
 }
 
 impl Page {
-    pub const MAIN: [Page; 6] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark];
+    pub const MAIN: [Page; 7] = [Page::Boost, Page::Effects, Page::Launch, Page::Mods, Page::Options, Page::Benchmark, Page::Cleanup];
     pub const FOOTER: [Page; 2] = [Page::History, Page::Settings];
 
     pub fn parse(s: &str) -> Option<Page> {
@@ -31,6 +32,7 @@ impl Page {
             "mods" => Page::Mods,
             "options" => Page::Options,
             "benchmark" => Page::Benchmark,
+            "cleanup" => Page::Cleanup,
             "history" => Page::History,
             "settings" => Page::Settings,
             _ => return None,
@@ -45,6 +47,7 @@ impl Page {
             Page::Mods => "Mods",
             Page::Options => "Hotkeys & Options",
             Page::Benchmark => "Benchmark",
+            Page::Cleanup => "Clean up",
             Page::History => "Undo history",
             Page::Settings => "Settings",
         }
@@ -58,6 +61,7 @@ impl Page {
             Page::Mods => "puzzle-piece",
             Page::Options => "keyboard",
             Page::Benchmark => "chart-bar",
+            Page::Cleanup => "broom",
             Page::History => "clock-counter-clockwise",
             Page::Settings => "gear",
         }
@@ -207,6 +211,35 @@ pub struct ModRow {
     pub size: u64,
     pub source: ModSource,
     pub selected: bool,
+    /// Downscaled thumbnail from the mod folder.
+    pub thumb: Option<std::sync::Arc<gpui::Image>>,
+    /// Turned off in the game's mod manager (None = the game has no entry).
+    pub enabled: Option<bool>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Clean up. Fed by `sensei_core::cleanup` (crash dumps, old logs and replays).
+
+#[derive(Clone, Debug)]
+pub struct CleanGroup {
+    pub kind: sensei_core::cleanup::Kind,
+    pub count: usize,
+    pub bytes: u64,
+    /// Full paths, as found by the last scan.
+    pub items: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CleanupModel {
+    /// Replays older than this many days count as old.
+    pub days: u32,
+    pub groups: Vec<CleanGroup>,
+}
+
+impl CleanupModel {
+    pub fn total(&self) -> u64 {
+        self.groups.iter().map(|g| g.bytes).sum()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -238,29 +271,26 @@ pub struct OptionRow {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Benchmark. Fed by `sensei_core::bench` (RUN_PERFORMANCE_TRACKER on a replay, parsed logs).
+// Benchmark. Fed by `sensei_core::bench` (frame times of the running game, saved runs).
 
-#[derive(Clone, Debug)]
-pub struct BenchResult {
-    pub label: String,
-    pub when: String,
-    pub build: String,
-    pub avg_frame_ms: f32,
-    /// 1% low, frames per second.
-    pub low_1pct_fps: f32,
-    pub cpu_pct: f32,
-}
+pub use sensei_core::bench::BenchRun;
 
 #[derive(Clone, Debug, Default)]
 pub struct BenchModel {
-    /// False until sensei_core::bench can run (the page shows "Coming soon").
-    pub available: bool,
-    pub replay: Option<String>,
-    pub running: bool,
-    /// Newest last.
-    pub results: Vec<BenchResult>,
-    /// Index into `results` used as "Before" in the comparison.
-    pub baseline: Option<usize>,
+    /// Seconds to record (30, 60 or 120).
+    pub seconds: u32,
+    /// A recording is in progress.
+    pub recording: bool,
+    /// Saved runs, newest last.
+    pub runs: Vec<BenchRun>,
+    /// Run id used as "before" in the comparison.
+    pub baseline: Option<String>,
+}
+
+impl BenchModel {
+    pub fn baseline_run(&self) -> Option<&BenchRun> {
+        self.baseline.as_ref().and_then(|id| self.runs.iter().find(|r| &r.id == id))
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -314,6 +344,7 @@ pub struct Model {
     pub hotkeys: Vec<HotkeyProfile>,
     pub options: Vec<OptionRow>,
     pub bench: BenchModel,
+    pub cleanup: CleanupModel,
     pub history: Vec<HistoryRow>,
     pub settings: SettingsModel,
 }
@@ -333,7 +364,8 @@ impl Model {
             mods: vec![],
             hotkeys: vec![],
             options: vec![],
-            bench: BenchModel::default(),
+            bench: BenchModel { seconds: 60, ..Default::default() },
+            cleanup: CleanupModel { days: 90, groups: vec![] },
             history: vec![],
             settings: SettingsModel::default(),
         }
@@ -466,6 +498,8 @@ impl Model {
             size: (mb * 1024. * 1024.) as u64,
             source,
             selected: false,
+            thumb: None,
+            enabled: Some(true),
         };
         use ModSource::*;
         let mods = vec![
@@ -495,16 +529,31 @@ impl Model {
             o("VillagerDoubleClick", "Double-click selects all villagers", 0, 1, false),
             o("Deleting Objects Warnings", "Confirm before deleting a castle or town center", 1, 1, false),
         ];
+        let run = |id: &str, label: &str, when: &str, fps: f64, low: f64, cpu: f64, ram: f64| BenchRun {
+            id: id.into(),
+            label: label.into(),
+            when: when.into(),
+            build: "101.103.57257.0".into(),
+            seconds: 60.,
+            frames: (fps * 60.) as u64,
+            avg_fps: fps,
+            low_1pct_fps: low,
+            avg_frame_ms: 1000. / fps,
+            p99_frame_ms: 1000. / low,
+            max_frame_ms: 1000. / low * 1.6,
+            cpu_pct: cpu,
+            peak_ram_mb: ram,
+            tweaks_on: vec![],
+        };
         let bench = BenchModel {
-            available: true,
-            replay: Some("8p_arabia_castle_age.aoe2record".into()),
-            running: false,
-            results: vec![
-                BenchResult { label: "Before tweaks".into(), when: "28 Nov, 21:14".into(), build: "101.103.57257.0".into(), avg_frame_ms: 14.8, low_1pct_fps: 41.0, cpu_pct: 63.0 },
-                BenchResult { label: "Render scale 75".into(), when: "28 Nov, 21:31".into(), build: "101.103.57257.0".into(), avg_frame_ms: 12.6, low_1pct_fps: 49.0, cpu_pct: 58.0 },
-                BenchResult { label: "Recommended preset".into(), when: "29 Nov, 18:02".into(), build: "101.103.57257.0".into(), avg_frame_ms: 11.2, low_1pct_fps: 58.0, cpu_pct: 51.0 },
+            seconds: 60,
+            recording: false,
+            runs: vec![
+                run("a", "Before tweaks", "2026-11-28T21:14", 67.6, 41.0, 96.0, 3120.),
+                run("b", "Render scale 75", "2026-11-28T21:31", 79.4, 49.0, 88.0, 3010.),
+                run("c", "Recommended preset", "2026-11-29T18:02", 89.3, 58.0, 71.0, 2240.),
             ],
-            baseline: Some(0),
+            baseline: Some("a".into()),
         };
         let h = |tweak: &str, title: &str, icon: &str, when: &str, changes: &[&str]| HistoryRow {
             tweak: tweak.into(),
@@ -540,6 +589,11 @@ impl Model {
             hotkeys,
             options,
             bench,
+            cleanup: {
+                use sensei_core::cleanup::Kind;
+                let g = |kind, count, mb: f64| CleanGroup { kind, count, bytes: (mb * 1024. * 1024.) as u64, items: vec![] };
+                CleanupModel { days: 90, groups: vec![g(Kind::OldReplays, 37, 61.4), g(Kind::CrashDumps, 3, 812.0), g(Kind::CrashReports, 2, 1.3), g(Kind::Logs, 24, 0.4)] }
+            },
             history,
             settings: SettingsModel {
                 manual_dir: None,

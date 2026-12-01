@@ -26,9 +26,11 @@
   - Steam overlay and Xbox Game Bar overlay off, Windows 11 windowed-game optimizations
   - hardware-accelerated GPU scheduling, multimedia scheduler tuned for games, network throttling off
   - while you play: high-performance power plan and priority, background apps calmed, RAM freed at game start, notifications muted (all put back when the game closes)
-- **Effects:** hide individual particle effects (fire, smoke, dust and more). Originals are backed up per game build.
+- **Effects:** hide individual particle effects (fire, smoke, dust and more), or select them all at once. Originals are backed up per game build.
 - **Launch:** Play button with the launch switches that still work in current builds (`SKIPINTRO`), and an optional write to Steam's launch options.
-- **Mods:** search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
+- **Mods:** each mod with its thumbnail; search, export to zip, make an offline (local) copy, delete to the Recycle Bin.
+- **Benchmark:** records the game's real frame times while a replay plays (average FPS, slowest 1%, CPU, RAM), saves every run and compares before and after. It reads Windows' graphics event log, so it asks for administrator rights; nothing is injected into the game.
+- **Clean up:** frees the space taken by crash dumps, crash reports, old logs and old replays. Everything goes to the Recycle Bin.
 - **Hotkeys & Options:** switch or import hotkey profiles, and edit zoom, health bars, delete warnings and other options without corrupting the profile files.
 - **Undo history:** every change is journaled first. Undo any single change, or everything at once.
 
