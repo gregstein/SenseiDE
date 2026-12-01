@@ -14,6 +14,7 @@
 ## What it does
 
 - **Clean, flat design:** an indigo navigation column, a seashell page and one vermilion accent for actions. The banner shows the game's own main-menu painting, read from your install at runtime (nothing is bundled).
+- **Knows when the game is really closed:** if AoE2 closes but its process stays stuck in memory (which also stops Steam starting it again), the banner says so and offers to end it.
 - **Finds your game:** Steam and Xbox app / Microsoft Store installs are detected automatically, or link any folder by hand.
 - **Boost:** one-click low-end preset, **Apply all** for every tweak that needs no administrator rights, and individual tweaks. Each one says exactly when to turn it on or what value to pick:
   - frame rate cap (the real `FrameLimit`, measured at 60% less CPU than uncapped)
@@ -22,7 +23,7 @@
   - anti-aliasing, particles, 3D water, beach waves and post-processing off
   - high-performance GPU, fullscreen optimizations off, high-DPI override
   - Game DVR off and Game Mode on
-  - short trees, fog-of-war border off, interface and text smoothing off
+  - short trees, fog-of-war border off, interface and text smoothing off, main-menu news off
   - highlight glow off, exclusive fullscreen, heavy battle effects (fire, smoke, explosions) off in one click
   - Steam overlay and Xbox Game Bar overlay off, Windows 11 windowed-game optimizations
   - hardware-accelerated GPU scheduling, multimedia scheduler tuned for games, network throttling off

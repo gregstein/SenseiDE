@@ -131,7 +131,9 @@ impl SenseiApp {
             ));
         }
 
-        if self.model.game.running {
+        if self.model.game.stuck.is_some() {
+            page = page.child(ui::notice(Tone::Warn, "The game was closed but is stuck in memory, so its settings stay locked. Press End it in the banner to free them.", t));
+        } else if self.model.game.running {
             page = page.child(ui::notice(Tone::Warn, "The game is running. Graphics settings and game files can be changed once it closes; Windows tweaks work now.", t));
         }
 

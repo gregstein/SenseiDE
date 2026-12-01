@@ -89,6 +89,10 @@ impl GameInstall {
     /// True while AoE2DE_s.exe is running (file tweaks are blocked then).
     pub fn is_running() -> bool { !find_processes(EXE).is_empty() }
 
+    /// True while the game is being played (it has a window). A process stuck after closing
+    /// does not count; see [`game_processes`].
+    pub fn is_playing() -> bool { !game_processes().0.is_empty() }
+
     /// `<profile_dir>\profile`: Player.nfp, AdditionalOptions.aop, hotkey files.
     pub fn profile_files(&self) -> Option<PathBuf> { self.profile_dir.as_ref().map(|p| p.join("profile")) }
 
@@ -369,6 +373,87 @@ pub fn parse_gaming_root(b: &[u8]) -> Option<String> {
     let s = String::from_utf16(&units).ok()?;
     let s = s.trim_start_matches(['\\', '/']).to_string();
     (!s.is_empty()).then_some(s)
+}
+
+// ---- Playing, or stuck after closing --------------------------------------------------------------
+
+/// How long a game process may run without a window before it counts as stuck. The game
+/// opens its window within seconds of starting.
+pub const STUCK_AFTER_SECS: u64 = 90;
+
+/// Process ids that own a visible top-level window.
+fn pids_with_windows() -> std::collections::HashSet<u32> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let set = &mut *(l as *mut std::collections::HashSet<u32>);
+        if IsWindowVisible(h) != 0 {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, &mut pid);
+            set.insert(pid);
+        }
+        1
+    }
+    let mut set = std::collections::HashSet::new();
+    // SAFETY: the callback only runs during EnumWindows and gets a pointer to `set`.
+    unsafe { EnumWindows(Some(each), &mut set as *mut _ as LPARAM) };
+    set
+}
+
+/// Seconds since the process started (None if it cannot be read).
+fn process_age_secs(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let ft = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let z: FILETIME = std::mem::zeroed();
+        let (mut c, mut e, mut k, mut u) = (z, z, z, z);
+        let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u);
+        CloseHandle(h);
+        if ok == 0 {
+            return None;
+        }
+        let mut now: FILETIME = std::mem::zeroed();
+        GetSystemTimeAsFileTime(&mut now);
+        Some(ft(now).saturating_sub(ft(c)) / 10_000_000)
+    }
+}
+
+/// The game's processes, split into the ones being played (they have a window, or have just
+/// started) and the ones stuck after closing: no window for longer than [`STUCK_AFTER_SECS`].
+/// A stuck one blocks Steam from starting the game again.
+pub fn game_processes() -> (Vec<u32>, Vec<u32>) {
+    let pids = find_processes(EXE);
+    if pids.is_empty() {
+        return (vec![], vec![]);
+    }
+    let windows = pids_with_windows();
+    pids.into_iter().partition(|p| windows.contains(p) || process_age_secs(*p).is_none_or(|a| a < STUCK_AFTER_SECS))
+}
+
+/// Ends a game process that is stuck after closing. Refuses one that has a window again
+/// (being played) or belongs to another user.
+pub fn end_stuck(pid: u32) -> Result<()> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
+    let (_, stuck) = game_processes();
+    if !stuck.contains(&pid) {
+        anyhow::bail!("The game is no longer stuck, so it was left alone.");
+    }
+    let me = crate::watcher::own_user().ok_or_else(|| anyhow::anyhow!("could not read your user account"))?;
+    let h = crate::watcher::open_own(pid, PROCESS_TERMINATE, &me).ok_or_else(|| anyhow::anyhow!("Windows did not allow ending the game process"))?;
+    // SAFETY: valid handle from open_own.
+    let ok = unsafe { TerminateProcess(h, 1) };
+    unsafe { CloseHandle(h) };
+    if ok == 0 {
+        anyhow::bail!("Windows did not allow ending the game process");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

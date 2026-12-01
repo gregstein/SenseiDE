@@ -561,7 +561,8 @@ impl Session {
     }
 
     fn tick(&mut self) {
-        let pids = game::find_processes(EXE);
+        // A game process stuck after closing (no window) ends the session like a real exit.
+        let pids = game::game_processes().0;
         if let Some(p) = self.pid {
             if !pids.contains(&p) {
                 self.pid = None;

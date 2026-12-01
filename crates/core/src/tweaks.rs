@@ -57,6 +57,7 @@ pub mod ids {
     pub const FOG_BORDER_OFF: &str = "fog_border_off";
     pub const UI_AA_OFF: &str = "ui_aa_off";
     pub const SHORT_TREES: &str = "short_trees";
+    pub const MENU_NEWS_OFF: &str = "menu_news_off";
 }
 
 pub const MMCSS_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
@@ -97,6 +98,7 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
         gfx(BLOOD_OFF, "Blood off", "Turn on for a tiny gain, or if you prefer no blood. Units die without blood effects.", "eye-slash", "Low", &[("Blood", 0)]),
         gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Turn on if you Alt-Tab during games. The game goes quiet while another window is in front.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
         gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
+        gfx(MENU_NEWS_OFF, "Main-menu news off", "Turn on for a lighter main menu. The game's own \"Show Flight News\" option: the news panel and its pictures no longer slide in when you reach the menu. Nothing changes in matches.", "eye-slash", "Low", &[("Flight News", 0)]),
         gfx(FOG_BORDER_OFF, "Fog-of-war border off", "Turn on for a small gain. Removes the shaded edge drawn where explored land meets the fog of war; what you can see stays the same.", "eye-slash", "Low", &[("Fog Border", 0)]),
         gfx(UI_AA_OFF, "Interface smoothing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing on the interface and text, a full-screen pass the game draws on top of the battlefield; text looks slightly crisper.", "frame-corners", "Low", &[("AntiAlias UI", 0), ("AntiAlias Text", 0)]),
         Box::new(AopToggle {

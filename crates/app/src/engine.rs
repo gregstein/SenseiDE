@@ -72,6 +72,7 @@ impl Engine {
             build: self.game.as_ref().map(|g| g.build.clone()),
             source: self.game.as_ref().map(|g| g.source.label().to_string()),
             running: GameInstall::is_running(),
+            stuck: { let (live, stuck) = sensei_core::game::game_processes(); if live.is_empty() { stuck.first().copied() } else { None } },
         };
         m.notes.game = self.detect_error.clone();
         m.settings = SettingsModel {

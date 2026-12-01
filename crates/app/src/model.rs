@@ -92,6 +92,8 @@ pub struct GameStatus {
     /// "Steam", "Xbox / Microsoft Store" or "Linked folder".
     pub source: Option<String>,
     pub running: bool,
+    /// The game was closed but its process is stuck in memory (no window): its pid.
+    pub stuck: Option<u32>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -595,6 +597,7 @@ impl Model {
                 build: Some("101.103.57257.0".into()),
                 source: Some("Steam".into()),
                 running: false,
+                stuck: None,
             },
             tweaks,
             preset,

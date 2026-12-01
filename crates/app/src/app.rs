@@ -204,7 +204,10 @@ impl SenseiApp {
     fn watch_game(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(Duration::from_secs(2)).await;
-            let running = cx.background_executor().spawn(async { sensei_core::GameInstall::is_running() }).await;
+            // A process that lost its window after closing is "stuck", not playing.
+            let (live, stuck) = cx.background_executor().spawn(async { sensei_core::game::game_processes() }).await;
+            let running = !live.is_empty() || !stuck.is_empty();
+            let stuck = if live.is_empty() { stuck.first().copied() } else { None };
             let alive = this.update(cx, |this, cx| {
                 let mut changed = false;
                 let mut reload = false;
@@ -238,6 +241,10 @@ impl SenseiApp {
                         this.model.session = session;
                         changed = true;
                     }
+                }
+                if this.model.game.stuck != stuck {
+                    this.model.game.stuck = stuck;
+                    changed = true;
                 }
                 if this.model.game.running != running {
                     this.model.game.running = running;
@@ -537,6 +544,19 @@ impl SenseiApp {
         }
     }
 
+    /// Ends a game process that stayed in memory after the game was closed.
+    pub fn end_stuck(&mut self, pid: u32, cx: &mut Context<Self>) {
+        if self.model.demo {
+            self.model.game.stuck = None;
+            self.show_toast(Tone::Good, "Ended the stuck game. You can play again.", cx);
+            return;
+        }
+        self.live(None, cx, move |_| {
+            sensei_core::game::end_stuck(pid)?;
+            Ok("Ended the stuck game. You can play again.".to_string())
+        });
+    }
+
     // ---------------------------------------------------------------------------------------
     // Chrome
 
@@ -633,8 +653,10 @@ impl SenseiApp {
                     cx.notify();
                 })))),
         };
-        let running = g.running;
+        let stuck = g.stuck;
+        let running = g.running && stuck.is_none();
         let live: gpui::Hsla = gpui::rgb(0x6FD39B).into();
+        let stuck_color: gpui::Hsla = t.sun;
         let state = div()
             .flex()
             .flex_row()
@@ -643,12 +665,30 @@ impl SenseiApp {
             .gap(px(8.))
             .text_size(px(T_BODY))
             .text_color(if running { t.on_field } else { t.on_field_muted })
-            .child(ui::dot(if running { live } else { t.on_field.opacity(0.4) }))
-            .child(match (&self.model.session, running) {
-                (Some(s), _) => s.clone(),
-                (None, true) => "Running".to_string(),
-                (None, false) => "Not running".to_string(),
+            .child(ui::dot(if stuck.is_some() { stuck_color } else if running { live } else { t.on_field.opacity(0.4) }))
+            .child(match (&self.model.session, running, stuck) {
+                (_, _, Some(_)) => "Closed, but stuck in memory".to_string(),
+                (Some(s), _, _) => s.clone(),
+                (None, true, _) => "Running".to_string(),
+                (None, false, _) => "Not running".to_string(),
             });
+        let action = match stuck {
+            // Steam will not start the game while this process exists: offer to end it.
+            Some(pid) => Btn::new("end-stuck", Kind::Primary)
+                .large()
+                .icon("x")
+                .label("End it")
+                .disabled(self.pending > 0)
+                .on_dark()
+                .render(t, cx.listener(move |this, _, _, cx| this.end_stuck(pid, cx))),
+            None => Btn::new("play", Kind::Primary)
+                .large()
+                .icon("play-fill")
+                .label(if running { "Playing" } else { "Play" })
+                .disabled(running || g.dir.is_none() || self.pending > 0)
+                .on_dark()
+                .render(t, cx.listener(|this, _, _, cx| this.play(cx))),
+        };
         div()
             .relative()
             .flex()
@@ -669,15 +709,7 @@ impl SenseiApp {
                     .pb(px(14.))
                     .child(left)
                     .child(state)
-                    .child(chrome::no_drag(
-                        Btn::new("play", Kind::Primary)
-                            .large()
-                            .icon("play-fill")
-                            .label(if running { "Playing" } else { "Play" })
-                            .disabled(running || g.dir.is_none() || self.pending > 0)
-                            .on_dark()
-                            .render(t, cx.listener(|this, _, _, cx| this.play(cx))),
-                    )),
+                    .child(chrome::no_drag(action)),
             )
     }
 
