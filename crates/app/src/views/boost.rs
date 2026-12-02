@@ -25,7 +25,13 @@ fn saving_tag(row: &TweakRow, t: &Theme) -> Option<AnyElement> {
     let active = slider || row.on();
     let color = if !active { t.faint } else if x.cpu < -0.005 { t.warn } else { t.good };
     let how = if x.measured { "Measured on a real PC" } else { "Estimate" };
-    let lead = if slider || row.on() { "Saves" } else { "Turning it on saves" };
+    let lead = if x.cpu < -0.005 || x.gpu < -0.005 {
+        "Compared with the game's defaults, the game uses"
+    } else if slider || row.on() {
+        "Compared with the game's defaults, this saves"
+    } else {
+        "Turning it on saves (compared with the game's defaults)"
+    };
     Some(
         div()
             .id(SharedString::from(format!("saving-{}", row.info.id)))
@@ -34,7 +40,7 @@ fn saving_tag(row: &TweakRow, t: &Theme) -> Option<AnyElement> {
             .font_weight(FontWeight::MEDIUM)
             .text_color(color)
             .child(if x.measured { first } else { format!("~{first}") })
-            .tooltip(tip(format!("{lead} {} compared with the game's defaults. {how}.", parts.join(", "))))
+            .tooltip(tip(format!("{lead}: {}. {how}.", parts.join(", "))))
             .into_any_element(),
     )
 }
@@ -103,9 +109,12 @@ fn saving_on(r: &TweakRow) -> Saving {
     }
 }
 
+/// "−18%" saved, "+40%" more, or "2.6× more" when it is at least double.
 fn pct(x: f32) -> String {
     let p = (x * 100.0).round() as i32;
-    if p > 0 {
+    if p <= -100 {
+        format!("{:.1}× more", 1.0 - x)
+    } else if p > 0 {
         format!("\u{2212}{p}%")
     } else if p < 0 {
         format!("+{}%", -p)
@@ -160,7 +169,7 @@ impl SenseiApp {
             .count();
         let any_undo = !self.model.history.is_empty();
         // "Apply all": every tweak that needs no administrator rights.
-        let all_left = self.model.tweaks.iter().filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && r.unavailable().is_none()).count();
+        let all_left = self.model.tweaks.iter().filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && self.tweak_lock(r.info.id).is_none()).count();
         let admin_left = self.admin_tweaks_left();
         let apply_all = Btn::new("apply-all", Kind::Secondary)
             .icon("lightning")
@@ -293,7 +302,7 @@ impl SenseiApp {
         let now = savings::combine(rows.iter().map(saving_now));
         let all = savings::combine(rows.iter().map(saving_on));
         let more = |a: f32, b: f32, f: &dyn Fn(f32) -> String, tol: f32| {
-            if b - a < tol { "Nothing more to gain here".to_string() } else { format!("{} with everything on", f(b)) }
+            if b - a < tol { "all on".to_string() } else { format!("up to {}", f(b)) }
         };
         let col = |label: &'static str, big: String, small: String, bad: bool| {
             div()
@@ -325,7 +334,7 @@ impl SenseiApp {
                     .gap(px(4.))
                     .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Estimated savings"))
                     .child(div().text_size(px(T_BODY)).line_height(px(20.)).text_color(t.muted).child(
-                        "How much less the game uses with the tweaks on now, compared with its default settings. It updates as you move a slider or flip a switch.",
+                        "Versus the game's defaults, with your current tweaks. Updates live.",
                     )),
             )
             .child(
@@ -338,10 +347,10 @@ impl SenseiApp {
                     .child(col("Memory (RAM)", mem(now.ram_mb), more(now.ram_mb, all.ram_mb, &mem, 1.0), false)),
             );
         if cap_raised {
-            card = card.child(ui::notice(Tone::Warn, "Your frame rate cap is above the game's 120 fps, so the game uses more processor and graphics time than by default. Set 60 fps to save the most.", t));
+            card = card.child(ui::notice(Tone::Warn, "Your frame cap is above 120 fps. Uncapped, the game used 2.6× the CPU and 2.5× the GPU in our test. Cap at 60 on a low-end PC.", t));
         }
         card.child(div().text_size(px(12.)).line_height(px(17.)).text_color(t.faint).child(
-            "Frame cap, render scale, UHD graphics, anti-aliasing, particles and 3D water were measured on a real PC; the other figures are estimates. Real savings depend on your PC, the map and the number of players.",
+            "Graphics figures are measured; the rest are estimates. Actual savings vary by PC, map and players.",
         ))
     }
 

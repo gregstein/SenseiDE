@@ -222,18 +222,70 @@ struct Shot {
     px: Vec<u8>,
 }
 
+/// The game's visible main window. The game keeps its small loading window around, hidden,
+/// with the same title, so every window is checked and the largest visible one wins.
 fn game_window() -> Option<windows_sys::Win32::Foundation::HWND> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, IsWindowVisible};
-    let pids = crate::game::find_processes(EXE);
-    let title = util::wide(WINDOW_TITLE);
-    unsafe {
-        let h = FindWindowW(std::ptr::null(), title.as_ptr());
-        if h.is_null() || IsWindowVisible(h) == 0 {
-            return None;
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClientRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
+    struct Ctx {
+        pids: Vec<u32>,
+        best: Option<(HWND, i64)>,
+    }
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let ctx = &mut *(l as *mut Ctx);
+        if IsWindowVisible(h) == 0 {
+            return 1;
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(h, &mut pid);
-        pids.contains(&pid).then_some(h)
+        if !ctx.pids.contains(&pid) {
+            return 1;
+        }
+        let mut buf = [0u16; 128];
+        let n = GetWindowTextW(h, buf.as_mut_ptr(), buf.len() as i32);
+        if String::from_utf16_lossy(&buf[..n.max(0) as usize]) != WINDOW_TITLE {
+            return 1;
+        }
+        let mut r: RECT = std::mem::zeroed();
+        GetClientRect(h, &mut r);
+        let area = (r.right - r.left) as i64 * (r.bottom - r.top) as i64;
+        if ctx.best.is_none_or(|b| area > b.1) {
+            ctx.best = Some((h, area));
+        }
+        1
+    }
+    let mut ctx = Ctx { pids: crate::game::find_processes(EXE), best: None };
+    if ctx.pids.is_empty() {
+        return None;
+    }
+    // SAFETY: the callback only runs during EnumWindows and gets a pointer to `ctx`.
+    unsafe { EnumWindows(Some(each), &mut ctx as *mut Ctx as LPARAM) };
+    ctx.best.map(|b| b.0)
+}
+
+/// The game is still running: while it loads it swaps its small loading window for the real
+/// one, so for a moment it may have no visible window at all.
+fn game_alive() -> bool {
+    !crate::game::find_processes(EXE).is_empty()
+}
+
+/// Waits for the game's window. Fails only once the game process itself has been gone for a
+/// few seconds (it may be between its loading window and its main window).
+fn wait_window(cancel: &AtomicBool) -> Result<windows_sys::Win32::Foundation::HWND> {
+    let mut gone_since: Option<Instant> = None;
+    loop {
+        if let Some(h) = game_window() {
+            return Ok(h);
+        }
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Stopped.");
+        }
+        if game_alive() {
+            gone_since = None;
+        } else if gone_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(10) {
+            bail!("The game closed.");
+        }
+        std::thread::sleep(Duration::from_millis(500));
     }
 }
 
@@ -400,7 +452,7 @@ impl Stage {
     pub fn text(self) -> &'static str {
         match self {
             Stage::Starting => "Starting the game...",
-            Stage::Loading => "Waiting for the main menu...",
+            Stage::Loading => "The game is loading. Waiting for its main menu...",
             Stage::OpeningOptions => "Opening Options > Graphics...",
             Stage::Running => "The game is playing the benchmark (about 1 minute). Leave the mouse and keyboard alone.",
         }
@@ -451,10 +503,10 @@ pub fn run(game: &GameInstall, start: impl FnOnce() -> Result<()>, cancel: &Atom
         if stopped() {
             bail!("Stopped.");
         }
-        if t.elapsed() > Duration::from_secs(240) {
+        if t.elapsed() > Duration::from_secs(360) {
             bail!("Could not find the benchmark button in the game's Options. Open Options > Graphics > Ranked Benchmark Test yourself; SenseiDE still records the score.");
         }
-        let Some(h) = game_window() else { bail!("The game closed.") };
+        let h = wait_window(cancel)?;
         let Some(shot) = capture(h) else {
             std::thread::sleep(Duration::from_secs(1));
             continue;
@@ -500,7 +552,9 @@ pub fn run(game: &GameInstall, start: impl FnOnce() -> Result<()>, cancel: &Atom
         std::thread::sleep(Duration::from_secs(2));
     }
 
-    // Wait for the new score.
+    // Wait for the new score: the game saves it to the registry, and also shows it in a
+    // results box ("your score was 1252.7" + OK). The registry write does not always happen
+    // right away, so the box is read too.
     stage(Stage::Running);
     let t = Instant::now();
     loop {
@@ -508,9 +562,14 @@ pub fn run(game: &GameInstall, start: impl FnOnce() -> Result<()>, cancel: &Atom
             bail!("Stopped waiting. If the benchmark finishes, its score shows here next time.");
         }
         let now = reg::read_dword(Hive::CurrentUser, GAME_KEY, SCORE_VALUE).ok().flatten();
-        if now.is_some() && now != before {
-            if let Some(s) = now.and_then(score_from_raw) {
-                // Close the results box so the game is back on its Options screen.
+        let from_reg = (now.is_some() && now != before).then(|| now.and_then(score_from_raw)).flatten();
+        let screen = (t.elapsed() > Duration::from_secs(15)).then(game_window).flatten().and_then(|h| capture(h).and_then(|s| ocr(&s).ok()).map(|l| (h, l)));
+        let from_box = screen.as_ref().and_then(|(_, l)| results_box(l, &labels.ok));
+        if let Some(score) = from_box.map(|(s, _)| s).or(from_reg) {
+            // Close the results box so the game is back on its Options screen.
+            if let Some((h, ok)) = screen.as_ref().and_then(|(h, l)| find(l, &labels.ok).map(|ok| (*h, ok.clone()))) {
+                let _ = click(h, ok.x, ok.y);
+            } else {
                 for _ in 0..8 {
                     std::thread::sleep(Duration::from_secs(1));
                     let Some(h) = game_window() else { break };
@@ -519,17 +578,31 @@ pub fn run(game: &GameInstall, start: impl FnOnce() -> Result<()>, cancel: &Atom
                         break;
                     }
                 }
-                return Ok(s);
             }
+            return Ok(score);
         }
-        if game_window().is_none() {
-            bail!("The game closed before the benchmark finished.");
+        if !game_alive() {
+            std::thread::sleep(Duration::from_secs(5));
+            if !game_alive() && reg::read_dword(Hive::CurrentUser, GAME_KEY, SCORE_VALUE).ok().flatten() == before {
+                bail!("The game closed before the benchmark finished.");
+            }
         }
         if t.elapsed() > Duration::from_secs(420) {
             bail!("No score after 7 minutes. If you pressed Esc the run was aborted; try again.");
         }
         std::thread::sleep(Duration::from_secs(2));
     }
+}
+
+/// The results box: an OK button and a line that is only the score ("1252.7").
+fn results_box(lines: &[Line], ok: &[String]) -> Option<(f64, Line)> {
+    find(lines, ok)?;
+    lines.iter().find_map(|l| {
+        let t = l.text.trim().replace(',', ".");
+        let (int, frac) = t.split_once('.')?;
+        let plausible = (2..=5).contains(&int.len()) && frac.len() == 1 && int.chars().chain(frac.chars()).all(|c| c.is_ascii_digit());
+        plausible.then(|| t.parse::<f64>().ok().map(|v| (v, l.clone()))).flatten()
+    })
 }
 
 #[cfg(test)]
@@ -553,6 +626,16 @@ mod tests {
         assert!(same_text("OK", "OK"));
         assert!(same_text("0K", "OK"));
         assert!(!same_text("O", "OK"));
+    }
+
+    #[test]
+    fn reads_results_box() {
+        let l = |t: &str| Line { text: t.into(), x: 0, y: 0 };
+        let ok = vec!["OK".to_string()];
+        let lines = [l("Congratulations, your score was"), l("1252.7"), l("This means you can now play ranked"), l("0K")];
+        assert_eq!(results_box(&lines, &ok).map(|r| r.0), Some(1252.7));
+        assert!(results_box(&lines[..3], &ok).is_none(), "no OK button, no box");
+        assert!(results_box(&[l("1920 1027"), l("OK")], &ok).is_none());
     }
 
     #[test]

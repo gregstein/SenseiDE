@@ -30,24 +30,33 @@ const fn s(cpu: f32, gpu: f32, ram_mb: f32, measured: bool) -> Saving {
     Saving { cpu, gpu, ram_mb, measured }
 }
 
-/// Processor use of the game at a frame cap, in cores, fitted to the measurements: about
-/// a straight line through the two measured points: 0.60 core at the default 120 fps and
-/// 1.56 cores uncapped (about 330 fps on the test PC). Drawing frames is most of the cost.
-fn cpu_cores_at(fps: i64) -> f32 {
-    let fps = if fps >= 301 { 330 } else { fps.clamp(15, 300) } as f32;
-    0.05 + 0.55 * fps / 120.0
+/// The frame cap compared with the game's default of 120 fps.
+///
+/// Measured: with no cap (301) the game used 1.56 processor cores instead of 0.60 (2.6x) and
+/// its graphics card work was 2.5x (the 120 cap cut it by 60%). Everything between is an
+/// estimate: below 120 only the drawing part shrinks with the frame rate (about 70% of the
+/// processor time and 90% of the graphics work; the simulation keeps running at its own pace),
+/// and caps between 120 and no cap are placed on a straight line towards the measured point.
+fn frame_cap(fps: i64) -> Saving {
+    const UNCAPPED_CPU: f32 = 1.56 / 0.60 - 1.0; // +160%
+    const UNCAPPED_GPU: f32 = 1.0 / 0.40 - 1.0; // +150%
+    if fps >= 301 {
+        return Saving { cpu: -UNCAPPED_CPU, gpu: -UNCAPPED_GPU, ram_mb: 0.0, measured: true };
+    }
+    let f = fps.clamp(15, 300) as f32;
+    if f <= 120.0 {
+        let r = 1.0 - f / 120.0;
+        Saving { cpu: r * 0.7, gpu: r * 0.9, ram_mb: 0.0, measured: f == 120.0 }
+    } else {
+        let k = (f - 120.0) / (301.0 - 120.0);
+        Saving { cpu: -UNCAPPED_CPU * k, gpu: -UNCAPPED_GPU * k, ram_mb: 0.0, measured: false }
+    }
 }
 
 /// What this tweak saves at `value` (sliders) compared with the game's defaults.
 pub fn estimate(id: &str, value: Option<i64>) -> Saving {
     match id {
-        FPS_CAP => {
-            let v = value.unwrap_or(120);
-            let base = cpu_cores_at(120);
-            let share = 1.0 - cpu_cores_at(v) / base;
-            // The graphics card follows the frame rate even more closely (-60% at 120 vs uncapped).
-            Saving { cpu: share, gpu: share * 1.1, ram_mb: 0.0, measured: true }
-        }
+        FPS_CAP => frame_cap(value.unwrap_or(120)),
         RENDER_SCALE => {
             let v = value.unwrap_or(100).clamp(25, 100) as f32;
             // -22% GPU at 50%, -12% at 70%.
@@ -99,10 +108,14 @@ mod tests {
     fn frame_cap_matches_measurements() {
         assert!(estimate(FPS_CAP, Some(120)).is_zero(), "the game's default saves nothing");
         let at60 = estimate(FPS_CAP, Some(60));
-        assert!((0.4..0.5).contains(&at60.cpu), "{at60:?}");
-        assert!(estimate(FPS_CAP, Some(301)).cpu < -0.5, "no cap costs more");
-        // Uncapped vs 120 measured 1.56 vs 0.60 cores.
-        assert!((cpu_cores_at(301) - 1.56).abs() < 0.1);
+        assert!((0.3..0.4).contains(&at60.cpu) && (0.4..0.5).contains(&at60.gpu), "{at60:?}");
+        // No cap vs 120 measured 1.56 vs 0.60 cores and 2.5x the graphics work, nothing more.
+        let none = estimate(FPS_CAP, Some(301));
+        assert!((none.cpu + 1.6).abs() < 0.01 && (none.gpu + 1.5).abs() < 0.01 && none.measured, "{none:?}");
+        let at200 = estimate(FPS_CAP, Some(200));
+        assert!(at200.cpu < 0.0 && at200.cpu > none.cpu);
+        // Never more than the whole frame-drawing cost.
+        assert!(estimate(FPS_CAP, Some(15)).gpu < 0.95);
     }
 
     #[test]

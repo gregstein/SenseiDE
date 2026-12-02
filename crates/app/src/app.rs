@@ -367,6 +367,10 @@ impl SenseiApp {
         if self.model.game.running && row.info.category == Category::Assets {
             return Some("Locked while the game runs.".into());
         }
+        // Steam rewrites its settings file when it exits, so this one waits until Steam is closed.
+        if id == sensei_core::tweaks::ids::STEAM_OVERLAY_OFF && self.model.launch.steam_running && !self.model.demo {
+            return Some("Close Steam first: it rewrites this setting when it exits. Then come back here.".into());
+        }
         None
     }
 
