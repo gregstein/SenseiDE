@@ -7,7 +7,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/gregstein/SenseiDE.svg)](https://github.com/gregstein/SenseiDE/stargazers)
 
 **Make Age of Empires II: Definitive Edition run smoother.** A small native app
-(~7 MB, no .NET, no admin) that applies measured, reversible tweaks — all safe
+(~9 MB, no .NET, no admin) that applies measured, reversible tweaks — all safe
 for online play. Nothing touches the game program or its `.dat` files, so it
 never causes version mismatches or desyncs.
 
