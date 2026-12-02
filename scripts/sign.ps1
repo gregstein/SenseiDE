@@ -7,7 +7,7 @@ SmartScreen trusts a file by reputation (an OV/EV certificate from a public CA,
 plus downloads over time), and a self-signed certificate has none. On a machine
 that has imported senseide.cer into its Trusted Root and Trusted Publishers
 stores, Windows shows "gregstein" instead of "Unknown publisher" and the
-SmartScreen prompt is milder. Full details in docs/SIGNING.md.
+SmartScreen prompt is milder.
 
 Usage:  pwsh -File scripts/sign.ps1 [-Exe <path>]
 #>

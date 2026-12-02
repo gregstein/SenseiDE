@@ -52,7 +52,7 @@ cargo build --release -p senseide-app
 
 `crates/core` is the engine (unit tests: `cargo test -p sensei-core`),
 `crates/app` is the UI. The original C# app (v2.1) is in `legacy/`.
-The release binary is self-signed; see [docs/SIGNING.md](docs/SIGNING.md).
+The release binary is self-signed.
 
 ## Support
 
