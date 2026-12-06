@@ -37,6 +37,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_Graphics_Gdi",
   "Win32_Storage_Xps",
   "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_Ioctl",
+  "Win32_System_IO",
 ] }
 # Windows' built-in text recognition, to find buttons in the game's menus (Benchmark).
 windows = { version = "0.61", features = [

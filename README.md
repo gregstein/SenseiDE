@@ -18,7 +18,8 @@ never causes version mismatches or desyncs.
 - **Boost** — one-click low-end preset, or pick tweaks one by one (sorted
   high-impact first). Frame cap, render scale, UHD sprites, anti-aliasing,
   particles, water, overlays, GPU scheduling, power plan and more. A live
-  estimator shows the CPU, GPU and RAM you save.
+  estimator shows the CPU, GPU and RAM you save. On a hard drive, Faster game
+  start loads the game's startup files in advance so it starts about twice as fast.
 - **Benchmark** — runs the game's own 8-player benchmark and saves each score,
   so you can measure a change instead of guessing.
 - **Effects** — hide individual particle effects (fire, smoke, dust). Originals

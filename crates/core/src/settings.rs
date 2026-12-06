@@ -27,6 +27,11 @@ pub struct Settings {
     pub free_ram_on_start: bool,
     /// Watcher: turn off Windows toast notifications while AoE2 runs.
     pub quiet_notifications_while_playing: bool,
+    /// Faster game start: read the game's startup files into memory in the background when
+    /// SenseiDE opens (see [`crate::preload`]).
+    pub preload_game_files: bool,
+    /// Boost page: the "Estimated savings" card is folded to one line.
+    pub savings_collapsed: bool,
     #[serde(skip)]
     pub root: PathBuf,
 }
@@ -43,6 +48,8 @@ impl Default for Settings {
             calm_background_while_playing: false,
             free_ram_on_start: false,
             quiet_notifications_while_playing: false,
+            preload_game_files: false,
+            savings_collapsed: false,
             root: PathBuf::new(),
         }
     }
@@ -55,6 +62,7 @@ impl Settings {
             "calm_background_while_playing" => &mut self.calm_background_while_playing,
             "free_ram_on_start" => &mut self.free_ram_on_start,
             "quiet_notifications_while_playing" => &mut self.quiet_notifications_while_playing,
+            "preload_game_files" => &mut self.preload_game_files,
             _ => return None,
         })
     }
@@ -64,6 +72,7 @@ impl Settings {
             "calm_background_while_playing" => self.calm_background_while_playing,
             "free_ram_on_start" => self.free_ram_on_start,
             "quiet_notifications_while_playing" => self.quiet_notifications_while_playing,
+            "preload_game_files" => self.preload_game_files,
             _ => return None,
         })
     }

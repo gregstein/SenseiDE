@@ -9,7 +9,7 @@ use sensei_core::{reg, tweaks, util, GameInstall, TweakState};
 
 /// Tweaks kept in SenseiDE's settings.json (the "while playing" ones). With a throwaway undo
 /// log they write a throwaway settings file, so they are judged by that file.
-const SETTINGS_TWEAKS: [&str; 4] = [ids::POWER_SESSION, ids::CALM_BACKGROUND, ids::FREE_RAM, ids::QUIET_NOTIFICATIONS];
+const SETTINGS_TWEAKS: [&str; 5] = [ids::POWER_SESSION, ids::CALM_BACKGROUND, ids::FREE_RAM, ids::QUIET_NOTIFICATIONS, ids::FASTER_START];
 
 fn settings_json(root: &std::path::Path) -> serde_json::Value {
     std::fs::read(root.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()

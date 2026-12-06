@@ -63,6 +63,15 @@ pub struct SenseiApp {
     pub monitor: crate::monitor::Monitor,
     /// The game's own benchmark while SenseiDE runs it.
     pub game_bench: Option<crate::views::bench::GameBenchJob>,
+    /// Faster game start: set to stop a background preload; true while one runs.
+    preload_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    preload_running: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Bytes read so far, shown in the banner while the preload runs.
+    preload_progress: std::sync::Arc<sensei_core::preload::Progress>,
+    /// The last preload read every file: the game will start from memory.
+    preload_ready: bool,
+    /// Boost page: the savings card is folded (saved in settings).
+    pub savings_collapsed: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -93,6 +102,11 @@ impl SenseiApp {
             page_scroll: gpui::ScrollHandle::new(),
             monitor: crate::monitor::Monitor::new(demo),
             game_bench: None,
+            preload_cancel: Default::default(),
+            preload_running: Default::default(),
+            preload_progress: Default::default(),
+            preload_ready: false,
+            savings_collapsed: false,
             _subs: subs,
         };
         Self::start_monitor(cx);
@@ -198,6 +212,10 @@ impl SenseiApp {
                 this.swap_model(model);
                 cx.notify();
                 Self::watch_game(cx);
+                this.savings_collapsed = this.engine.as_ref().is_some_and(|e| e.settings().savings_collapsed);
+                if this.engine.as_ref().is_some_and(|e| e.settings().preload_game_files) {
+                    this.start_preload(cx);
+                }
             });
         })
         .detach();
@@ -411,6 +429,9 @@ impl SenseiApp {
         if self.engine.is_some() {
             let title = self.model.tweak(id).map(|r| r.info.title).unwrap_or(id);
             self.live(Some(id), cx, move |e| e.apply(id, value).map(|_| format!("{title}: done. You can undo it any time.")));
+            if id == sensei_core::tweaks::ids::FASTER_START {
+                self.start_preload(cx);
+            }
             return;
         }
         let Some(row) = self.model.tweak_mut(id) else { return };
@@ -476,7 +497,7 @@ impl SenseiApp {
             .model
             .tweaks
             .iter()
-            .filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting())
+            .filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && !sensei_core::tweaks::NOT_IN_APPLY_ALL.contains(&r.info.id))
             .map(|r| (r.info.id, r.info.range.map(|x| x.3)))
             .collect();
         self.apply_list(list, "Every tweak that can be applied now is already on.", cx);
@@ -546,9 +567,65 @@ impl SenseiApp {
     pub fn play(&mut self, cx: &mut Context<Self>) {
         if self.model.demo {
             self.show_toast(Tone::Accent, "Demo mode: the game would start now.", cx);
-        } else {
-            self.live(None, cx, |e| e.play().map(|_| "Starting the game.".to_string()));
+            return;
         }
+        // Faster game start: a preload still running stops first, so the game has the hard drive
+        // to itself. What it already read stays in memory and still helps; Play never waits.
+        self.preload_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.preload_ready = false;
+        self.live(None, cx, |e| e.play().map(|_| "Starting the game.".to_string()));
+    }
+
+    /// Faster game start: reads the game's startup files in the background at low disk priority,
+    /// so a later start finds them in memory. The banner shows the progress (redrawn twice a
+    /// second while it runs) and then "Ready for a faster start".
+    fn start_preload(&mut self, cx: &mut Context<Self>) {
+        use std::sync::atomic::Ordering;
+        let Some(engine) = self.engine.clone() else { return };
+        if self.preload_running.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        self.preload_cancel.store(false, Ordering::Relaxed);
+        self.preload_ready = false;
+        self.preload_progress.done.store(0, Ordering::Relaxed);
+        self.preload_progress.total.store(0, Ordering::Relaxed);
+        let (cancel, running, progress) = (self.preload_cancel.clone(), self.preload_running.clone(), self.preload_progress.clone());
+        // Redraw the banner while it runs.
+        let r = running.clone();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            let still = r.load(Ordering::Relaxed);
+            if this.update(cx, |_, cx| cx.notify()).is_err() || !still {
+                break;
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let (c, p) = (cancel.clone(), progress.clone());
+            let done = cx.background_executor().spawn(async move { engine.preload(true, &c, &p) }).await;
+            running.store(false, Ordering::Relaxed);
+            let full = matches!(done, Ok(Some(_))) && !cancel.load(Ordering::Relaxed);
+            let _ = this.update(cx, |this, cx| {
+                this.preload_ready = full;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Banner status for the preload: ("Preparing a faster start", Some(fraction)) while it
+    /// runs, ("Ready for a faster start", None) once done, nothing otherwise.
+    fn preload_status(&self) -> Option<(String, Option<f32>)> {
+        use std::sync::atomic::Ordering;
+        if self.preload_running.load(Ordering::Relaxed) && !self.preload_cancel.load(Ordering::Relaxed) {
+            let total = self.preload_progress.total.load(Ordering::Relaxed);
+            if total == 0 {
+                return None; // still checking whether it helps here
+            }
+            let f = self.preload_progress.fraction();
+            return Some((format!("Preparing a faster start  {:.0}%", f * 100.0), Some(f)));
+        }
+        self.preload_ready.then(|| ("Ready for a faster start".to_string(), None))
     }
 
     /// Ends a game process that stayed in memory after the game was closed.
@@ -664,21 +741,56 @@ impl SenseiApp {
         let running = g.running && stuck.is_none();
         let live: gpui::Hsla = gpui::rgb(0x6FD39B).into();
         let stuck_color: gpui::Hsla = t.sun;
-        let state = div()
+        // Faster game start: its progress, or "ready", while the game is not running.
+        let preload = if running || stuck.is_some() { None } else { self.preload_status() };
+        let ready = matches!(preload, Some((_, None)));
+        // While playing, the boosts the watcher applied go in a tooltip: the line stays short so
+        // the title and the Play button keep their room.
+        let boosts: Vec<&str> = self.model.session.as_deref().map(|s| s.split(" · ").skip(1).collect()).unwrap_or_default();
+        let label = match (&self.model.session, running, stuck, &preload) {
+            (_, _, Some(_), _) => "Closed, but stuck in memory".to_string(),
+            (Some(_), _, _, _) if boosts.is_empty() => "Playing".to_string(),
+            (Some(_), _, _, _) => format!("Playing, {} boost{} on", boosts.len(), if boosts.len() == 1 { "" } else { "s" }),
+            (None, true, _, _) => "Running".to_string(),
+            (None, false, _, Some((p, _))) => p.clone(),
+            (None, false, _, None) => "Not running".to_string(),
+        };
+        let line = div()
             .flex()
             .flex_row()
-            .flex_none()
             .items_center()
             .gap(px(8.))
+            .child(ui::dot(if stuck.is_some() { stuck_color } else if running || ready { live } else { t.on_field.opacity(0.4) }))
+            .child(div().min_w(px(0.)).truncate().child(label));
+        let mut state = div()
+            .id("banner-state")
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .max_w(px(300.))
+            .gap(px(6.))
             .text_size(px(T_BODY))
-            .text_color(if running { t.on_field } else { t.on_field_muted })
-            .child(ui::dot(if stuck.is_some() { stuck_color } else if running { live } else { t.on_field.opacity(0.4) }))
-            .child(match (&self.model.session, running, stuck) {
-                (_, _, Some(_)) => "Closed, but stuck in memory".to_string(),
-                (Some(s), _, _) => s.clone(),
-                (None, true, _) => "Running".to_string(),
-                (None, false, _) => "Not running".to_string(),
-            });
+            .text_color(if running || ready { t.on_field } else { t.on_field_muted })
+            .child(line);
+        if let Some((_, Some(frac))) = preload {
+            state = state.child(
+                div()
+                    .relative()
+                    .ml(px(16.))
+                    .w(px(180.))
+                    .h(px(4.))
+                    .rounded(px(2.))
+                    .bg(t.on_field.opacity(0.15))
+                    .child(div().absolute().left_0().top_0().h_full().w(gpui::relative(frac)).rounded(px(2.)).bg(live)),
+            );
+        }
+        if self.model.session.is_some() && !boosts.is_empty() {
+            state = state.tooltip(ui::tooltip::tip(format!("While the game runs: {}.", boosts.join(", "))));
+        } else if preload.is_some() {
+            state = state.tooltip(ui::tooltip::tip(
+                "Faster game start: SenseiDE reads the files the game loads before its main menu, so Windows keeps them in spare memory and the game starts from there instead of the hard drive. Press Play any time: it never waits for this.",
+            ));
+        }
         let action = match stuck {
             // Steam will not start the game while this process exists: offer to end it.
             Some(pid) => Btn::new("end-stuck", Kind::Primary)

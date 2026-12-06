@@ -111,7 +111,7 @@ fn lang_folder(steam: &str) -> &'static str {
     }
 }
 
-fn game_language(game: &GameInstall) -> &'static str {
+pub(crate) fn game_language(game: &GameInstall) -> &'static str {
     let acf = game.dir.parent().and_then(|common| common.parent()).map(|apps| apps.join(format!("appmanifest_{}.acf", crate::game::APP_ID)));
     let text = acf.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let lang = text

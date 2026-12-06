@@ -109,13 +109,13 @@ fn saving_on(r: &TweakRow) -> Saving {
     }
 }
 
-/// "−18%" saved, "+40%" more, or "2.6× more" when it is at least double.
+/// "-18%" saved, "+40%" more, or "2.6× more" when it is at least double.
 fn pct(x: f32) -> String {
     let p = (x * 100.0).round() as i32;
     if p <= -100 {
         format!("{:.1}× more", 1.0 - x)
     } else if p > 0 {
-        format!("\u{2212}{p}%")
+        format!("-{p}%")
     } else if p < 0 {
         format!("+{}%", -p)
     } else {
@@ -125,9 +125,9 @@ fn pct(x: f32) -> String {
 
 fn mem(mb: f32) -> String {
     if mb >= 1000.0 {
-        format!("\u{2212}{:.1} GB", mb / 1024.0)
+        format!("-{:.1} GB", mb / 1024.0)
     } else if mb >= 1.0 {
-        format!("\u{2212}{mb:.0} MB")
+        format!("-{mb:.0} MB")
     } else {
         "0 MB".into()
     }
@@ -169,7 +169,7 @@ impl SenseiApp {
             .count();
         let any_undo = !self.model.history.is_empty();
         // "Apply all": every tweak that needs no administrator rights.
-        let all_left = self.model.tweaks.iter().filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && self.tweak_lock(r.info.id).is_none()).count();
+        let all_left = self.model.tweaks.iter().filter(|r| !r.info.needs_admin && !r.on() && !r.preexisting() && !sensei_core::tweaks::NOT_IN_APPLY_ALL.contains(&r.info.id) && self.tweak_lock(r.info.id).is_none()).count();
         let admin_left = self.admin_tweaks_left();
         let apply_all = Btn::new("apply-all", Kind::Secondary)
             .icon("lightning")
@@ -252,7 +252,7 @@ impl SenseiApp {
                 t,
             ))
             .child(preset)
-            .child(self.render_estimator(t));
+            .child(self.render_estimator(t, cx));
         if all_left == 0 && admin_left > 0 {
             page = page.child(ui::notice(
                 Tone::Neutral,
@@ -296,62 +296,118 @@ impl SenseiApp {
         page.into_any_element()
     }
 
-    /// "Estimated savings": what the tweaks that are on save now, and what turning on the rest would.
-    fn render_estimator(&self, t: &Theme) -> gpui::Div {
+    /// "Estimated savings": what the tweaks that are on save now, and what turning on the rest
+    /// would. Click the header to fold it to one line (remembered in settings).
+    fn render_estimator(&self, t: &Theme, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let rows = &self.model.tweaks;
         let now = savings::combine(rows.iter().map(saving_now));
         let all = savings::combine(rows.iter().map(saving_on));
-        let more = |a: f32, b: f32, f: &dyn Fn(f32) -> String, tol: f32| {
-            if b - a < tol { "all on".to_string() } else { format!("up to {}", f(b)) }
-        };
-        let col = |label: &'static str, big: String, small: String, bad: bool| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w(px(0.))
-                .gap(px(2.))
-                .child(div().text_size(px(12.)).text_color(t.muted).child(label))
-                .child(
-                    div()
-                        .font_family(t.title_font)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(32.))
-                        .line_height(px(38.))
-                        .text_color(if bad { t.warn } else { t.text })
-                        .child(big),
-                )
-                .child(div().text_size(px(12.)).text_color(t.muted).child(small))
-        };
-        let cap_raised = rows.iter().any(|r| r.info.id == sensei_core::tweaks::ids::FPS_CAP && r.value() > 120);
-        let mut card = ui::card(t)
-            .p(px(24.))
-            .gap(px(18.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Estimated savings"))
-                    .child(div().text_size(px(T_BODY)).line_height(px(20.)).text_color(t.muted).child(
-                        "Versus the game's defaults, with your current tweaks. Updates live.",
-                    )),
-            )
+        let folded = self.savings_collapsed;
+        // "up to" only when turning on the rest would change the figure as shown.
+        let more = |a: f32, b: f32, f: &dyn Fn(f32) -> String, tol: f32| (b - a >= tol && f(a) != f(b)).then(|| format!("up to {}", f(b)));
+        let stats = [
+            ("cpu", "Processor (CPU)", pct(now.cpu), more(now.cpu, all.cpu, &pct, 0.005), now.cpu < -0.005),
+            ("monitor", "Graphics card (GPU)", pct(now.gpu), more(now.gpu, all.gpu, &pct, 0.005), now.gpu < -0.005),
+            ("stack", "Memory (RAM)", mem(now.ram_mb), more(now.ram_mb, all.ram_mb, &mem, 1.0), false),
+        ];
+        let caret = icon("caret-down", 14., t.muted)
+            .with_transformation(gpui::Transformation::rotate(gpui::radians(if folded { -std::f32::consts::FRAC_PI_2 } else { 0. })));
+        let mut head = div()
+            .id("savings-head")
+            .flex()
+            .flex_row()
+            .items_center()
+            .cursor_pointer()
             .child(
                 div()
                     .flex()
                     .flex_row()
-                    .gap(px(24.))
-                    .child(col("Processor (CPU)", pct(now.cpu), more(now.cpu, all.cpu, &pct, 0.005), now.cpu < -0.005))
-                    .child(col("Graphics card (GPU)", pct(now.gpu), more(now.gpu, all.gpu, &pct, 0.005), now.gpu < -0.005))
-                    .child(col("Memory (RAM)", mem(now.ram_mb), more(now.ram_mb, all.ram_mb, &mem, 1.0), false)),
-            );
-        if cap_raised {
-            card = card.child(ui::notice(Tone::Warn, "Your frame cap is above 120 fps. Uncapped, the game used 2.6× the CPU and 2.5× the GPU in our test. Cap at 60 on a low-end PC.", t));
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_none()
+                    .child(caret)
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("Estimated savings"))
+                    .child(
+                        div()
+                            .id("savings-info")
+                            .child(icon("info", 15., t.faint))
+                            .tooltip(tip("Versus the game's defaults, with the tweaks you have on now. Graphics figures are measured; the rest are estimates and vary by PC, map and players.")),
+                    ),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.savings_collapsed = !this.savings_collapsed;
+                if let Some(e) = &this.engine {
+                    let _ = e.set_savings_collapsed(this.savings_collapsed);
+                }
+                cx.notify();
+            }));
+        if folded {
+            // One line: the three figures, small, on the right of the header.
+            let mut inline = div().flex().flex_row().items_center().gap(px(18.)).ml_auto();
+            for (ic, _, big, _, bad) in &stats {
+                inline = inline.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(icon(ic, 15., t.muted))
+                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(if *bad { t.warn } else { t.text }).child(big.clone())),
+                );
+            }
+            return ui::card(t).id("savings").px(px(20.)).py(px(14.)).child(head.child(inline));
         }
-        card.child(div().text_size(px(12.)).line_height(px(17.)).text_color(t.faint).child(
-            "Graphics figures are measured; the rest are estimates. Actual savings vary by PC, map and players.",
-        ))
+        head = head.mb(px(14.));
+        let mut row = div().flex().flex_row().gap(px(16.));
+        for (n, (ic, label, big, up, bad)) in stats.into_iter().enumerate() {
+            row = row.child(
+                div()
+                    .id(("saving", n))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.))
+                    .flex_1()
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(38.))
+                            .flex_none()
+                            .rounded(px(8.))
+                            .bg(t.accent_soft)
+                            .child(icon(ic, 20., t.accent)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w(px(0.))
+                            .child(
+                                div()
+                                    .font_family(t.title_font)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(24.))
+                                    .line_height(px(28.))
+                                    .text_color(if bad { t.warn } else { t.text })
+                                    .child(big),
+                            )
+                            .when_some(up, |d, up| d.child(div().text_size(px(12.)).text_color(t.muted).child(up))),
+                    )
+                    .tooltip(tip(label)),
+            );
+        }
+        let mut card = ui::card(t).id("savings").child(head).child(row);
+        if rows.iter().any(|r| r.info.id == sensei_core::tweaks::ids::FPS_CAP && r.value() > 120) {
+            card = card.child(div().mt(px(14.)).child(ui::notice(
+                Tone::Warn,
+                "Your frame cap is above 120 fps. Uncapped, the game used 2.6× the CPU and 2.5× the GPU in our test. Cap at 60 on a low-end PC.",
+                t,
+            )));
+        }
+        card
     }
 
     fn tweak_row(&mut self, row: &TweakRow, first: bool, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

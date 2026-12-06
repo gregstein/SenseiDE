@@ -23,6 +23,7 @@ pub mod usage;     // what slows the PC: per-app CPU/memory/disk, services by na
 pub mod ping;      // live ping to the Azure regions AoE2 servers run in
 pub mod bench;     // frame-time capture of the running game (ETW DXGI presents) + saved runs
 pub mod gamebench; // the game's own benchmark replay, run for you; its score from the registry
+pub mod preload; // faster game start: the startup files read in order, so Windows caches them
 pub mod watcher;   // "game session" mode: priority/power plan while AoE2DE runs
 pub mod settings;  // %APPDATA%\SenseiDE\settings.json (switches, game path, theme, watcher)
 pub mod util;      // atomic writes, hashing, app folder

@@ -53,6 +53,7 @@ pub mod ids {
     pub const NET_THROTTLE_OFF: &str = "net_throttle_off";
     pub const CALM_BACKGROUND: &str = "calm_background";
     pub const FREE_RAM: &str = "free_ram";
+    pub const FASTER_START: &str = "faster_start";
     pub const QUIET_NOTIFICATIONS: &str = "quiet_notifications";
     pub const FOG_BORDER_OFF: &str = "fog_border_off";
     pub const UI_AA_OFF: &str = "ui_aa_off";
@@ -97,7 +98,7 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
         gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing, one of the costlier full-screen passes.", "frame-corners", "Medium", &[("AntiAlias", 0)]),
         gfx(BLOOD_OFF, "Blood off", "Turn on for a tiny gain, or if you prefer no blood. Units die without blood effects.", "eye-slash", "Low", &[("Blood", 0)]),
         gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Turn on if you Alt-Tab during games. The game goes quiet while another window is in front.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
-        gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
+        gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot or keep a window over the game. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
         gfx(MENU_NEWS_OFF, "Main-menu news off", "Turn on for a lighter main menu. The game's own \"Show Flight News\" option: the news panel and its pictures no longer slide in when you reach the menu. Nothing changes in matches.", "eye-slash", "Low", &[("Flight News", 0)]),
         gfx(FOG_BORDER_OFF, "Fog-of-war border off", "Turn on for a small gain. Removes the shaded edge drawn where explored land meets the fog of war; what you can see stays the same.", "eye-slash", "Low", &[("Fog Border", 0)]),
         gfx(UI_AA_OFF, "Interface smoothing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing on the interface and text, a full-screen pass the game draws on top of the battlefield; text looks slightly crisper.", "frame-corners", "Low", &[("AntiAlias UI", 0), ("AntiAlias Text", 0)]),
@@ -115,7 +116,7 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
             key: GPU_PREF_KEY.into(), kind: ExeStringKind::GpuPreference,
         }),
         Box::new(ExeString {
-            info: info(FSO_OFF, "Fullscreen optimizations off", "Turn on if you notice stutter or input lag in fullscreen. Runs AoE2 in true fullscreen instead of Windows' optimized borderless mode.", Category::System, Safety::SystemOnly, "arrows-in", "Low", false, None),
+            info: info(FSO_OFF, "Fullscreen optimizations off", "Leave off if you record or stream (OBS), use overlays (Discord, Steam, picture-in-picture video) or Alt-Tab: in true fullscreen the menus flicker and flash black when another window is on top. Turn on only if fullscreen stutters and you use none of these.", Category::System, Safety::SystemOnly, "arrows-in", "Low", false, None),
             key: LAYERS_KEY.into(), kind: ExeStringKind::Layer { flag: "DISABLEDXMAXIMIZEDWINDOWEDMODE", conflicts: &[] },
         }),
         Box::new(ExeString {
@@ -185,6 +186,10 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
             info: info(QUIET_NOTIFICATIONS, "Mute notifications while playing", "Turn on to stop pop-ups over the game. Windows notifications are off while AoE2 runs and come back when it closes.", Category::System, Safety::SystemOnly, "speaker", "Low", false, None),
             flag: "quiet_notifications_while_playing", root: None,
         }),
+        Box::new(WatchFlag {
+            info: info(FASTER_START, "Faster game start", "Turn on if the game is on a hard drive (HDD). When SenseiDE opens, it reads the files the game loads before its main menu in the background (about a minute and a half), so Windows keeps them in memory. Start the game after that and it gets ready about twice as fast: 25 s instead of 55 s in our test. Uses about 4.5 GB of free memory, which Windows hands back to other programs when they need it.", Category::System, Safety::SystemOnly, "rocket", "Medium", false, None),
+            flag: "preload_game_files", root: None,
+        }),
         // ---- Assets (files in the install) ----
         Box::new(FileReplace {
             info: info(LIGHT_SPLASH, "Lighter loading splash", "Turn on for a slightly quicker start. Swaps the 900 KB loading picture for a small one; the original is backed up.", Category::Assets, Safety::RenderOnly, "stack", "Low", false, None),
@@ -199,6 +204,11 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
 pub fn by_id(id: &str) -> Option<Box<dyn Tweak>> {
     all().into_iter().find(|t| t.info().id == id)
 }
+
+/// Tweaks "Apply all" leaves out: they help only in one situation and cause trouble in others,
+/// so the player turns them on one by one. Fullscreen optimizations off makes the game's menus
+/// flicker and flash black whenever a window (OBS, an overlay, picture-in-picture video) sits on top.
+pub const NOT_IN_APPLY_ALL: [TweakId; 1] = [ids::FSO_OFF];
 
 /// Apply a set of tweaks recommended for low-end PCs in 8-player games (all RenderOnly/SystemOnly).
 pub fn low_end_preset() -> Vec<(&'static str, Option<i64>)> {

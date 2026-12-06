@@ -325,6 +325,12 @@ impl Engine {
     // -----------------------------------------------------------------------------------------
     // Launch
 
+    pub fn set_savings_collapsed(&self, v: bool) -> Result<()> {
+        let mut s = self.settings.lock().map_err(|_| anyhow::anyhow!("settings busy"))?;
+        s.savings_collapsed = v;
+        s.save()
+    }
+
     pub fn set_switch(&self, name: &str, on: bool) -> Result<()> {
         let mut s = self.settings.lock().map_err(|_| anyhow::anyhow!("settings busy"))?;
         s.switches.retain(|x| x != name);
@@ -348,6 +354,16 @@ impl Engine {
 
     pub fn play(&self) -> Result<()> {
         launch::play(self.game()?, &self.settings().switches)
+    }
+
+    /// Faster game start: reads the game's startup files so Windows caches them. `None` when
+    /// it would not help or fit now (SSD, too little free memory, the game already running).
+    pub fn preload(&self, background: bool, cancel: &std::sync::atomic::AtomicBool, progress: &sensei_core::preload::Progress) -> Result<Option<sensei_core::preload::Report>> {
+        let g = self.game()?;
+        if GameInstall::is_running() || sensei_core::preload::skip_reason(g).is_some() {
+            return Ok(None);
+        }
+        sensei_core::preload::warm(g, background, cancel, progress).map(Some)
     }
 
     // -----------------------------------------------------------------------------------------
