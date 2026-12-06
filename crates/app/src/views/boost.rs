@@ -413,7 +413,7 @@ impl SenseiApp {
     fn tweak_row(&mut self, row: &TweakRow, first: bool, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let id = row.info.id;
         let lock = self.tweak_lock(id);
-        let disabled = lock.is_some() || row.busy || row.preexisting();
+        let disabled = lock.is_some() || row.busy || (row.preexisting() && !row.resettable);
         let control: AnyElement = match row.info.range {
             Some((min, max, step, _)) => {
                 let focus = self.slider_focus(id, cx);
@@ -463,8 +463,11 @@ impl SenseiApp {
             row_note = Some((reason.clone(), t.warn));
         } else if row.busy {
             row_note = Some(("Working...".to_string(), t.muted));
+        } else if row.preexisting() && row.resettable {
+            let who = if row.info.category == Category::System { "Windows'" } else { "the game's" };
+            row_note = Some((format!("Already set on this PC (not by SenseiDE). Turning it off puts back {who} default."), t.muted));
         } else if row.preexisting() {
-            row_note = Some(("Already set on this PC (not by SenseiDE), so there is nothing to undo.".to_string(), t.muted));
+            row_note = Some(("Already set on this PC (not by SenseiDE), and its original value is unknown, so SenseiDE leaves it as is.".to_string(), t.muted));
         }
         if let Some((n, c)) = row_note {
             r = r.note(n, c);

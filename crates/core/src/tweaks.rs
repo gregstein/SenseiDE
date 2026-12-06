@@ -69,10 +69,12 @@ fn info(id: TweakId, title: &'static str, summary: &'static str, category: Categ
     TweakInfo { id, title, summary, category, safety, icon, needs_admin, range, impact }
 }
 
-fn gfx(id: TweakId, title: &'static str, summary: &'static str, icon: &'static str, impact: &'static str, values: &[(&str, u32)]) -> Box<dyn Tweak> {
+/// A game graphics setting: (value name, value when on, value to turn off). The "off" value is
+/// the game's own default, or the other choice where the default is already the "on" value.
+fn gfx(id: TweakId, title: &'static str, summary: &'static str, icon: &'static str, impact: &'static str, values: &[(&str, u32, u32)]) -> Box<dyn Tweak> {
     Box::new(RegToggle {
         info: info(id, title, summary, Category::Graphics, Safety::RenderOnly, icon, impact, false, None),
-        values: values.iter().map(|(n, v)| RegVal::new(Hive::CurrentUser, GAME_KEY, n, RegData::Dword(*v))).collect(),
+        values: values.iter().map(|(n, on, off)| RegVal::new(Hive::CurrentUser, GAME_KEY, n, RegData::Dword(*on)).off(RegData::Dword(*off))).collect(),
     })
 }
 
@@ -88,27 +90,27 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
             info: info(FPS_CAP, "Frame rate cap", "Set 60 fps on a low-end PC. A lower cap leaves more processor time for the game itself, so big late-game battles stay smooth (in our test 120 fps used 60% less CPU than no cap). Go to 120 or more only with a fast PC and a high-refresh monitor. 301 means no cap.", Category::Graphics, Safety::RenderOnly, "gauge", "High", false, Some((30, 301, 1, 60))),
             hive: Hive::CurrentUser, key: GAME_KEY.into(), name: "FrameLimit".into(),
         }),
-        gfx(VSYNC_OFF, "VSync off", "Turn on for lower input lag. Keep the frame rate cap at 60 or 120 with it, otherwise the game draws as many frames as it can and burns CPU.", "monitor", "Medium", &[("Render Vsync", 0)]),
-        gfx(PARTICLES_OFF, "Particles off", "Turn on if big fights stutter. Hides smoke, dust, sparks and other particles; units and buildings look the same.", "sparkle", "High", &[("Particles", 0)]),
-        gfx(WATER_3D_OFF, "3D water off", "Turn on if water maps (Islands, Team Islands) run slower than land maps. Water is drawn flat instead of animated in 3D.", "drop", "Medium", &[("Render 3D Water", 0)]),
-        gfx(BEACH_WAVES_OFF, "Beach waves off", "Turn on for a small gain on coastal maps. Removes the animated waves along shorelines.", "waves", "Low", &[("Beach Waves", 0)]),
+        gfx(VSYNC_OFF, "VSync off", "Turn on for lower input lag. Keep the frame rate cap at 60 or 120 with it, otherwise the game draws as many frames as it can and burns CPU.", "monitor", "Medium", &[("Render Vsync", 0, 1)]),
+        gfx(PARTICLES_OFF, "Particles off", "Turn on if big fights stutter. Hides smoke, dust, sparks and other particles; units and buildings look the same.", "sparkle", "High", &[("Particles", 0, 1)]),
+        gfx(WATER_3D_OFF, "3D water off", "Turn on if water maps (Islands, Team Islands) run slower than land maps. Water is drawn flat instead of animated in 3D.", "drop", "Medium", &[("Render 3D Water", 0, 1)]),
+        gfx(BEACH_WAVES_OFF, "Beach waves off", "Turn on for a small gain on coastal maps. Removes the animated waves along shorelines.", "waves", "Low", &[("Beach Waves", 0, 1)]),
         gfx(POSTFX_OFF, "Post-processing off", "Turn on unless you love the look. Removes bloom, fog, vignette, sharpening, color correction and edge blur: fewer full-screen passes every frame and a clearer picture.", "image", "Medium",
-            &[("Bloom", 0), ("Fog", 0), ("Vignette", 0), ("Unsharp", 0), ("Color Correction", 0), ("EdgeBlur", 0), ("Distance Fog", 0)]),
-        gfx(STANDARD_SPRITES, "Standard-resolution sprites", "Turn on if your PC has 8 GB of RAM or less, or a graphics card with 4 GB or less. Uses the normal sprites instead of the 2x (UHD) set: far less memory and faster loading. On a 1080p screen you will not see a difference.", "stack", "High", &[("Graphics 2x", 0)]),
-        gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing, one of the costlier full-screen passes.", "frame-corners", "Medium", &[("AntiAlias", 0)]),
-        gfx(BLOOD_OFF, "Blood off", "Turn on for a tiny gain, or if you prefer no blood. Units die without blood effects.", "eye-slash", "Low", &[("Blood", 0)]),
-        gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Turn on if you Alt-Tab during games. The game goes quiet while another window is in front.", "speaker", "Low", &[("Mute on Focus Lost", 1)]),
-        gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot or keep a window over the game. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1)]),
-        gfx(MENU_NEWS_OFF, "Main-menu news off", "Turn on for a lighter main menu. The game's own \"Show Flight News\" option: the news panel and its pictures no longer slide in when you reach the menu. Nothing changes in matches.", "eye-slash", "Low", &[("Flight News", 0)]),
-        gfx(FOG_BORDER_OFF, "Fog-of-war border off", "Turn on for a small gain. Removes the shaded edge drawn where explored land meets the fog of war; what you can see stays the same.", "eye-slash", "Low", &[("Fog Border", 0)]),
-        gfx(UI_AA_OFF, "Interface smoothing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing on the interface and text, a full-screen pass the game draws on top of the battlefield; text looks slightly crisper.", "frame-corners", "Low", &[("AntiAlias UI", 0), ("AntiAlias Text", 0)]),
+            &[("Bloom", 0, 1), ("Fog", 0, 1), ("Vignette", 0, 1), ("Unsharp", 0, 0), ("Color Correction", 0, 1), ("EdgeBlur", 0, 1), ("Distance Fog", 0, 0)]),
+        gfx(STANDARD_SPRITES, "Standard-resolution sprites", "Turn on if your PC has 8 GB of RAM or less, or a graphics card with 4 GB or less. Uses the normal sprites instead of the 2x (UHD) set: far less memory and faster loading. On a 1080p screen you will not see a difference.", "stack", "High", &[("Graphics 2x", 0, 1)]),
+        gfx(ANTIALIAS_OFF, "Anti-aliasing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing, one of the costlier full-screen passes.", "frame-corners", "Medium", &[("AntiAlias", 0, 1)]),
+        gfx(BLOOD_OFF, "Blood off", "Turn on for a tiny gain, or if you prefer no blood. Units die without blood effects.", "eye-slash", "Low", &[("Blood", 0, 1)]),
+        gfx(MUTE_UNFOCUSED, "Mute when unfocused", "Turn on if you Alt-Tab during games. The game goes quiet while another window is in front.", "speaker", "Low", &[("Mute on Focus Lost", 1, 0)]),
+        gfx(FULLSCREEN, "Exclusive fullscreen", "Turn on unless you Alt-Tab a lot or keep a window over the game. Fullscreen skips desktop composition, so frames arrive at a steadier pace than in a window.", "monitor", "Medium", &[("Mode Display", 1, 0)]),
+        gfx(MENU_NEWS_OFF, "Main-menu news off", "Turn on for a lighter main menu. The game's own \"Show Flight News\" option: the news panel and its pictures no longer slide in when you reach the menu. Nothing changes in matches.", "eye-slash", "Low", &[("Flight News", 0, 1)]),
+        gfx(FOG_BORDER_OFF, "Fog-of-war border off", "Turn on for a small gain. Removes the shaded edge drawn where explored land meets the fog of war; what you can see stays the same.", "eye-slash", "Low", &[("Fog Border", 0, 1)]),
+        gfx(UI_AA_OFF, "Interface smoothing off", "Turn on with integrated graphics (Intel or AMD laptop chips). Skips edge smoothing on the interface and text, a full-screen pass the game draws on top of the battlefield; text looks slightly crisper.", "frame-corners", "Low", &[("AntiAlias UI", 0, 1), ("AntiAlias Text", 0, 1)]),
         Box::new(AopToggle {
             info: info(SHORT_TREES, "Short trees", "Turn on if forest-heavy maps (Black Forest, Arena) run slower than open maps. Trees are drawn shorter, so fewer sprites overlap and you can see units behind the woods. The game's own option, allowed in every lobby.", Category::Graphics, Safety::RenderOnly, "image", "Medium", false, None),
-            key: "SmallTrees", on: 1,
+            key: "SmallTrees", on: 1, off: 0,
         }),
         Box::new(AopToggle {
             info: info(GLOW_OFF, "Highlight glow off", "Turn on for a small gain. Removes the glow around highlighted and selected objects; selection circles stay.", Category::Graphics, Safety::RenderOnly, "sparkle", "Low", false, None),
-            key: "Glow Highlights", on: 0,
+            key: "Glow Highlights", on: 0, off: 1,
         }),
         // ---- System (Windows) ----
         Box::new(ExeString {
@@ -130,13 +132,13 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
         Box::new(RegToggle {
             info: info(GAME_DVR_OFF, "Game DVR off", "Turn on unless you record clips with Xbox Game Bar. Stops its background recording, which costs FPS even when you never save a clip.", Category::System, Safety::SystemOnly, "film", "Medium", false, None),
             values: vec![
-                RegVal::new(Hive::CurrentUser, r"System\GameConfigStore", "GameDVR_Enabled", RegData::Dword(0)),
-                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", RegData::Dword(0)),
+                RegVal::new(Hive::CurrentUser, r"System\GameConfigStore", "GameDVR_Enabled", RegData::Dword(0)).off(RegData::Dword(1)),
+                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", RegData::Dword(0)).off(RegData::Dword(1)),
             ],
         }),
         Box::new(RegToggle {
             info: info(GAME_MODE_ON, "Windows Game Mode on", "Turn on. Windows puts the game first and holds back updates and background work while you play.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
-            values: vec![RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "AutoGameModeEnabled", RegData::Dword(1))],
+            values: vec![RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "AutoGameModeEnabled", RegData::Dword(1)).off(RegData::Dword(0))],
         }),
         Box::new(SteamOverlay {
             info: info(STEAM_OVERLAY_OFF, "Steam overlay off for AoE2", "Turn on unless you use Steam chat or the Steam browser in-game. Stops Steam drawing its overlay over AoE2, which costs frame time and can cause stutter.", Category::System, Safety::SystemOnly, "stack", "Low", false, None),
@@ -144,8 +146,8 @@ pub fn all() -> Vec<Box<dyn Tweak>> {
         Box::new(RegToggle {
             info: info(GAMEBAR_OFF, "Xbox Game Bar overlay off", "Turn on unless you use Win+G. Stops the Game Bar overlay opening over the game by accident.", Category::System, Safety::SystemOnly, "game-controller", "Low", false, None),
             values: vec![
-                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", RegData::Dword(0)),
-                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "ShowStartupPanel", RegData::Dword(0)),
+                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", RegData::Dword(0)).off(RegData::Dword(1)),
+                RegVal::new(Hive::CurrentUser, r"Software\Microsoft\GameBar", "ShowStartupPanel", RegData::Dword(0)).off(RegData::Dword(1)),
             ],
         }),
         Box::new(GlobalKv {
@@ -323,11 +325,17 @@ pub struct RegVal {
     pub key: String,
     pub name: String,
     pub on: RegData,
+    /// The default to write when turning off a value set outside SenseiDE (`None`: unknown).
+    pub off: Option<RegData>,
 }
 
 impl RegVal {
     pub fn new(hive: Hive, key: &str, name: &str, on: RegData) -> RegVal {
-        RegVal { hive, key: key.into(), name: name.into(), on }
+        RegVal { hive, key: key.into(), name: name.into(), on, off: None }
+    }
+    pub fn off(mut self, data: RegData) -> RegVal {
+        self.off = Some(data);
+        self
     }
 }
 
@@ -371,6 +379,25 @@ impl Tweak for RegToggle {
             guard_reg(v.hive, &v.key)?;
         }
         journal.restore(self.info.id)
+    }
+
+    fn can_reset(&self) -> bool {
+        !self.info.needs_admin && self.values.iter().all(|v| v.off.is_some())
+    }
+
+    fn reset(&self, _game: &GameInstall, _journal: &Journal) -> Result<()> {
+        if !self.can_reset() {
+            bail!("SenseiDE does not know this setting's default, so it cannot turn it off.");
+        }
+        for v in &self.values {
+            guard_reg(v.hive, &v.key)?;
+        }
+        for v in &self.values {
+            if let Some(off) = &v.off {
+                reg::write(v.hive, &v.key, &v.name, off)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -573,6 +600,16 @@ impl Tweak for ExeString {
         self.write(game, self.turned_back(orig.as_deref(), cur.as_deref()))?;
         journal.forget(id)
     }
+
+    fn can_reset(&self) -> bool {
+        true
+    }
+
+    /// Takes out only this tweak's flag (or GPU preference); the rest of the string stays.
+    fn reset(&self, game: &GameInstall, _journal: &Journal) -> Result<()> {
+        let cur = self.read(game)?;
+        self.write(game, self.turned_back(None, cur.as_deref()))
+    }
 }
 
 // ---- power plan while playing -------------------------------------------------------------------
@@ -705,6 +742,8 @@ pub struct AopToggle {
     pub info: TweakInfo,
     pub key: &'static str,
     pub on: i64,
+    /// The game's default, written when turning off a value set outside SenseiDE.
+    pub off: i64,
 }
 
 impl Tweak for AopToggle {
@@ -725,6 +764,14 @@ impl Tweak for AopToggle {
 
     fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
         journal.restore(self.info.id)
+    }
+
+    fn can_reset(&self) -> bool {
+        true
+    }
+
+    fn reset(&self, game: &GameInstall, _journal: &Journal) -> Result<()> {
+        crate::profile::set_key_unjournaled(game, self.key, self.off)
     }
 }
 
@@ -911,6 +958,17 @@ impl Tweak for GlobalKv {
         self.write(gpu_pref_set(cur.as_deref(), self.item, gpu_pref_get(orig.as_deref(), self.item).as_deref()))?;
         journal.forget(id)
     }
+
+    fn can_reset(&self) -> bool {
+        true
+    }
+
+    /// Takes out only this item; the other items stay.
+    fn reset(&self, _game: &GameInstall, _journal: &Journal) -> Result<()> {
+        self.check_windows()?;
+        let cur = self.read()?;
+        self.write(gpu_pref_set(cur.as_deref(), self.item, None))
+    }
 }
 
 // ---- "while playing" watcher flags ----------------------------------------------------------------
@@ -957,6 +1015,18 @@ impl Tweak for WatchFlag {
 
     fn revert(&self, _game: &GameInstall, journal: &mut Journal) -> Result<()> {
         journal.restore(self.info.id)
+    }
+
+    fn can_reset(&self) -> bool {
+        true
+    }
+
+    fn reset(&self, _game: &GameInstall, journal: &Journal) -> Result<()> {
+        let mut s = Settings::load(Some(self.root.as_deref().unwrap_or(&journal.root)))?;
+        if let Some(f) = s.watch_flag_mut(self.flag) {
+            *f = false;
+        }
+        s.save()
     }
 }
 
@@ -1054,6 +1124,40 @@ mod tests {
         assert_eq!(n.state(&g), TweakState::Value(75));
         n.revert(&g, &mut j).unwrap();
         assert_eq!(n.state(&g), TweakState::Value(100));
+    }
+
+    #[test]
+    fn reset_turns_off_a_value_set_outside_senseide() {
+        let k = TestKey::new("reset");
+        let d = tempfile::tempdir().unwrap();
+        let g = game(d.path());
+        let j = Journal::open(Some(d.path().join("app"))).unwrap();
+        let t = RegToggle {
+            info: test_info("t_reset"),
+            values: vec![
+                RegVal::new(Hive::CurrentUser, &k.0, "Particles", RegData::Dword(0)).off(RegData::Dword(1)),
+                RegVal::new(Hive::CurrentUser, &k.0, "Unsharp", RegData::Dword(0)).off(RegData::Dword(0)),
+            ],
+        };
+        reg::write(Hive::CurrentUser, &k.0, "Particles", &RegData::Dword(0)).unwrap();
+        reg::write(Hive::CurrentUser, &k.0, "Unsharp", &RegData::Dword(0)).unwrap();
+        assert_eq!(t.state(&g), TweakState::On);
+        assert!(t.can_reset());
+        t.reset(&g, &j).unwrap();
+        assert_eq!(t.state(&g), TweakState::Off);
+        assert_eq!(reg::read(Hive::CurrentUser, &k.0, "Particles").unwrap(), Some(RegData::Dword(1)));
+        assert!(j.entry("t_reset").is_none(), "a reset is not journaled");
+
+        let unknown = RegToggle { info: test_info("t_unknown"), values: vec![RegVal::new(Hive::CurrentUser, &k.0, "X", RegData::Dword(0))] };
+        assert!(!unknown.can_reset());
+        assert!(unknown.reset(&g, &j).is_err());
+
+        let layers = ExeString { info: test_info("t_layer"), key: k.0.clone(), kind: ExeStringKind::Layer { flag: "HIGHDPIAWARE", conflicts: &[] } };
+        reg::write(Hive::CurrentUser, &k.0, &g.exe().to_string_lossy(), &RegData::Sz("~ DISABLEDXMAXIMIZEDWINDOWEDMODE HIGHDPIAWARE".into())).unwrap();
+        assert_eq!(layers.state(&g), TweakState::On);
+        layers.reset(&g, &j).unwrap();
+        assert_eq!(layers.state(&g), TweakState::Off);
+        assert_eq!(reg::read_string(Hive::CurrentUser, &k.0, &g.exe().to_string_lossy()).unwrap().as_deref(), Some("~ DISABLEDXMAXIMIZEDWINDOWEDMODE"));
     }
 
     #[test]
@@ -1217,7 +1321,7 @@ mod tests {
         }
         std::fs::write(prof.join(crate::profile::AOP_FILE), crate::profile::deflate(&raw).unwrap()).unwrap();
         g.profile_dir = Some(d.path().join("7656"));
-        let glow = AopToggle { info: test_info("t_glow"), key: "Glow Highlights", on: 0 };
+        let glow = AopToggle { info: test_info("t_glow"), key: "Glow Highlights", on: 0, off: 1 };
         assert_eq!(glow.state(&g), TweakState::Off);
         glow.apply(&g, &mut j, None).unwrap();
         assert_eq!(glow.state(&g), TweakState::On);

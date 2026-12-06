@@ -69,4 +69,13 @@ pub trait Tweak: Send + Sync {
     fn apply(&self, game: &GameInstall, journal: &mut Journal, value: Option<i64>) -> anyhow::Result<()>;
     /// Restore exactly what the journal recorded for this tweak.
     fn revert(&self, game: &GameInstall, journal: &mut Journal) -> anyhow::Result<()>;
+    /// True when [`Tweak::reset`] knows the default to put back.
+    fn can_reset(&self) -> bool {
+        false
+    }
+    /// Turn off a tweak that is on although SenseiDE never turned it on (nothing journaled), by
+    /// writing the game's or Windows' default. Not journaled: turning it on again journals as usual.
+    fn reset(&self, _game: &GameInstall, _journal: &Journal) -> anyhow::Result<()> {
+        anyhow::bail!("SenseiDE does not know this setting's default, so it cannot turn it off.")
+    }
 }

@@ -233,6 +233,18 @@ pub(crate) fn set_key_at(path: &Path, build: &str, journal: &mut Journal, journa
     write_raw(path, &aop.to_bytes())
 }
 
+/// Set an existing .aop record without journaling (see [`crate::Tweak::reset`]).
+pub fn set_key_unjournaled(game: &GameInstall, key: &str, value: i64) -> Result<()> {
+    let path = aop_path(game)?;
+    check_writable(&path)?;
+    let mut aop = Aop::parse(&read_raw(&path)?)?;
+    if aop.get(key).is_none() {
+        bail!("option \"{key}\" not found; start the game once");
+    }
+    aop.set(key, value)?;
+    write_raw(&path, &aop.to_bytes())
+}
+
 /// Current value of any record (`None` if absent).
 pub fn get_key(game: &GameInstall, key: &str) -> Result<Option<i64>> {
     Ok(Aop::parse(&read_raw(&aop_path(game)?)?)?.get(key))

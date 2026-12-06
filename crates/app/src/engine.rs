@@ -138,7 +138,7 @@ impl Engine {
                     None => TweakState::Unavailable("Game not found. Choose its folder in Settings.".into()),
                 };
                 let undo = active.iter().any(|a| a == info.id);
-                TweakRow { info, state, undo, preview: None, busy: false }
+                TweakRow { info, state, undo, preview: None, busy: false, resettable: t.can_reset() }
             })
             .collect();
         m.history = j.entries.iter().rev().map(|e| history_row(e)).collect();
@@ -263,6 +263,17 @@ impl Engine {
         let mut j = self.journal()?;
         t.apply(g, &mut j, value)?;
         j.save()
+    }
+
+    /// Turn off a tweak that was on before SenseiDE touched it, by writing the default.
+    pub fn reset(&self, id: &str) -> Result<()> {
+        let t = tweaks::by_id(id).with_context(|| format!("unknown tweak {id}"))?;
+        let g = self.game()?;
+        let j = self.journal()?;
+        if j.entry(id).is_some() {
+            anyhow::bail!("SenseiDE changed this one: use Undo to put the original back.");
+        }
+        t.reset(g, &j)
     }
 
     /// Undo anything in the journal: a tweak, an effect, an option, launch options.

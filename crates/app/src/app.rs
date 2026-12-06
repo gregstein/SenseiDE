@@ -394,7 +394,9 @@ impl SenseiApp {
 
     pub fn toggle_tweak(&mut self, id: &'static str, cx: &mut Context<Self>) {
         let Some(row) = self.model.tweak(id) else { return };
-        if row.on() {
+        if row.preexisting() {
+            self.reset_tweak(id, cx);
+        } else if row.on() {
             self.revert_tweak(id, cx);
         } else {
             self.apply_tweak(id, None, cx);
@@ -477,6 +479,20 @@ impl SenseiApp {
             row.undo = false;
         }
         self.model.history.retain(|h| h.tweak != id);
+        cx.notify();
+    }
+
+    /// Turn off a tweak that was already on before SenseiDE (nothing to undo): core writes the
+    /// game's or Windows' default.
+    pub fn reset_tweak(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        if self.engine.is_some() {
+            let title = self.model.tweak(id).map(|r| r.info.title).unwrap_or(id);
+            self.live(Some(id), cx, move |e| e.reset(id).map(|_| format!("{title}: turned off, the default is back.")));
+            return;
+        }
+        if let Some(row) = self.model.tweak_mut(id) {
+            row.state = TweakState::Off;
+        }
         cx.notify();
     }
 

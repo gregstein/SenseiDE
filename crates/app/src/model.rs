@@ -110,6 +110,9 @@ pub struct TweakRow {
     pub preview: Option<i64>,
     /// An apply/revert is running for this row.
     pub busy: bool,
+    /// Core knows the default to put back, so a tweak that was on before SenseiDE can be
+    /// turned off (see [`sensei_core::Tweak::reset`]).
+    pub resettable: bool,
 }
 
 impl TweakRow {
@@ -464,7 +467,7 @@ impl Model {
                     ids::WINDOWED_OPT => (Unavailable("Needs Windows 11.".into()), false),
                     _ => (if info.range.is_some() { Value(info.range.map(|r| r.1).unwrap_or(0)) } else { Off }, false),
                 };
-                TweakRow { info, state, undo, preview: None, busy: false }
+                TweakRow { info, state, undo, preview: None, busy: false, resettable: t.can_reset() }
             })
             .collect();
         let preset = sensei_core::tweaks::low_end_preset();
